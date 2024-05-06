@@ -1,0 +1,12 @@
+{
+    "prettier.bracketSameLine": false,
+    "prettier.bracketSpacing": true,
+    "quoteList.quote": "'",
+    "python.terminal.activateEnvInCurrentTerminal": true,
+    "window.closeWhenEmpty": true,
+    "terminal.integrated.defaultProfile.osx": "zsh",
+    "terminal.integrated.mouseWheelScrollSensitivity": 1,
+    "terminal.integrated.smoothScrolling": true,
+    "editor.cursorBlinking": "phase",
+    "editor.cursorSmoothCaretAnimation": "on"
+}
