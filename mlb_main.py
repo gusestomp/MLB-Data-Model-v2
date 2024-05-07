@@ -1,4 +1,4 @@
-import json
+# import json
 import pprint as pp
 from datetime import datetime as dt
 import requests as rq
@@ -12,6 +12,8 @@ from psycopg2.extensions import AsIs
 from datetime import timedelta, timezone
 from dateutil import tz
 from decimal import Decimal
+from simple_term_menu import TerminalMenu
+import time
 
 headers = {
     'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15'
@@ -352,12 +354,8 @@ def getGameBoxScore(gameURLAPI):
             cur.close()
             conn.close()
 
-# ------------------------------------------------------------------------------- #
-# ------- START OF HELPER FUNCTIONS FOR GETTING ODDS DATA FROM DK WEBSITE ------- #
 
 # FUNCTION: HELPER FUNCTION THAT RETURNS GAMES ON DK WEBSITE SCHEDULED FOR TOMORROW
-
-
 def getDKGameIDS():
     url = "https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json"
 
@@ -595,20 +593,22 @@ def testGetGameOdds(dkGameID, mlbGameID):
 
 
 # FUNCTION: FINDS FULL GAME ML, RUN LINE, AND TOTALS. INSERTS INTO odds TABLE
-def get_game_odds():
+#! DOES NOT TAKE INTO ACCOUNT GAMES THAT ARE CURRENTLY IN PROGRESS
+def getGameOdds():
     """ Summary: 
-    FUNCTION THAT CALLS DK (PUBLIC) API ENDPOINT TO GET FULL GAME RUNLINE, MONEYLINE, TOTAL, AND TEAM TOTALS
+    FUNCTION THAT CALLS DK (PUBLIC) API ENDPOINT TO GET FULL GAME RUNLINE, MONEYLINE AND TOTAL
     """
     url = "https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json"
 
     with httpx.Client(http2=False) as client:
-        response1 = client.get(url, headers=headers).json()
+        response = client.get(url, headers=headers).json()
 
     oddsTuple = ()
     numGames = 0
     nonStd = 0
+
     #! GETS FULL GAME MONEYLINE, RUN LINE AND TOTAL ODDS
-    eventGroupings = response1.get('eventGroup').get('offerCategories')
+    eventGroupings = response.get('eventGroup').get('offerCategories')
     for event in eventGroupings:
         group = str(event.get('name'))
         if group == "Game Lines":
@@ -621,13 +621,13 @@ def get_game_odds():
                     for lines in subGames:
                         # CREATE ALL NECESSARY VARIABLES FOR PROPER DATABASE INSERTION
                         awayName, homeName, awayML, homeML, awayRL, homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds = '', '', '', '', '', '', '', '', '', '', ''
-                        someID = lines[0].get('eventId')
+                        dkID = lines[0].get('eventId')
 
                         # -- ITERATE THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
                         for gameLines in lines:
                             # -- CHECK THE GAME'S STATUS
                             if str(gameLines.get('isOpen')) == 'true':
-                                print(f'GAME ID: {someID} IS CURRENTLY LIVE! [FULL GAME LINES]')
+                                print(f'GAME ID: {someID} IS CURRENTLY IN PROGRESS! [FULL GAME]')
                                 continue
 
                             subLines = gameLines.get('outcomes')
@@ -703,9 +703,9 @@ def get_game_odds():
                                 print('wtf happened here in getGameOdds function!')
 
                         if len(awayName) != 0 or len(homeName) != 0:
-                            # print(f'DK GAME ID: {someID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
+                            # print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
                             numGames += 1
-                            tempTuple = (someID, homeML, awayML, homeRL, homeRLodds, awayRL, awayRLodds, totalNum, overOdds, underOdds),
+                            tempTuple = (dkID, homeML, awayML, homeRL, homeRLodds, awayRL, awayRLodds, totalNum, overOdds, underOdds),
                             oddsTuple += tempTuple
 
     # CONNECT TO THE POSTGRESQL SERVER
@@ -748,8 +748,8 @@ def get_game_odds():
         execute_batch(cur, udpateManySQL, update_tuples)
         conn.commit()
 
-    except (Exception, psycopg2.DatabaseError) as error:
-        print(f'ERROR IN GET FUTURE GAMES FUNCTION:\n{error}')
+    except (Exception, psycopg2.Error) as error:
+        print(f'ERROR IN getGameOdds FUNCTION:\n{error}')
         conn.rollback()
     finally:
         if conn is not None:
@@ -758,6 +758,7 @@ def get_game_odds():
             print(f'Updated odds database with {numGames} games (FULL GAME LINES)')
 
 
+# * NOT USED CURRENTLY
 def get_F5_odds():
     """ Summary: 
     FUNCTION THAT SCRAPES AND UPDATES THE DATABASE WITH F5 TEAM TOTALS (OVER/UNDERS)
@@ -945,6 +946,7 @@ def get_F5_odds():
                             #     nonStd+=1
 
 
+# * NOT USED CURRENTLY
 def get_F5_tt_lines():
     # USED FOR F5 TEAM TOTAL LINES
     url = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/12859?format=json'
@@ -1062,10 +1064,6 @@ def get_F5_tt_lines():
                             # # INCREMENT THE COUNTER FOR PROPER LOOPING
                             # counter+=1
 
-# -------- END OF HELPER FUNCTIONS FOR GETTING ODDS DATA FROM DK WEBSITE -------- #
-
-# -------- START OF PRIMARY FUNCTIONS -------- #
-
 
 # FUNCTION: FINDS DATA FOR PREVIOUS MLB GAMES, INSERTS INTO games TABLE
 def searchPastGames(searchFromDate=None, searchToDate=None):
@@ -1180,7 +1178,8 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         conn.commit()
 
     except (Exception, psycopg2.DatabaseError) as error:
-        print(f'ERROR IN GET YESTERDAY GAMES FUNCTION:\n{error}')
+        print(f'ERROR IN GET searchPastGames FUNCTION:\n{error}')
+        conn.rollback()
     finally:
         if conn is not None:
             cur.close()
@@ -1197,7 +1196,8 @@ def searchFutureGame():
     rightNow = dt.today()
     rightNowHR = rightNow.hour
     print(rightNowHR)
-    # FIGURE THIS SHIT OUT
+
+    #! FIGURE THIS SHIT OUT
     if rightNowHR > 0 and rightNowHR < 8:
         searchDate = dt.today()
         searchDate = searchDate.strftime('%Y-%m-%d')
@@ -1207,18 +1207,20 @@ def searchFutureGame():
 
     print(f'THE SEARCH DATE IN searchFutureGame FUNCTION: {searchDate}')
 
-    url = url1 + searchDate + url2 + searchDate
-    response = rq.request("GET", url).json()
-    allGames = response.get('dates')[0].get('games')
     fromZone = tz.gettz('UTC')
     numGames = 0
     idsTuple = ()
     bookmakerID = 'draftkings'
     gameCounter = 0
+    url = url1 + searchDate + url2 + searchDate
 
-    # CALL HELPER FUNCTION THAT WILL GET FUTURE GAME ODDS ON DK AND RETURN DICT FULL OF IDS
+    response = rq.request("GET", url).json()
+    allGames = response.get('dates')[0].get('games')
+
+    # -- Calls helper function to get DK game ids
     dkGameDict = getDKGameIDS()
 
+    # ITERATE THROUGH ALL GAMES (FROM MLB)
     for game in allGames:
         if game.get('gamePk') != None and game.get('link') != None:
             # IF A GIVEN GAME IS SCHEDULED
@@ -1262,12 +1264,12 @@ def searchFutureGame():
     insertQuery = 'INSERT INTO odds (odds_id, game_id, bookmaker_name) VALUES (%s,%s,%s) RETURNING odds_id, game_id;'
 
     try:
-        # Executing the SQL statement with the data
         cur.executemany(insertQuery, idsTuple)
         conn.commit()
 
     except (Exception, psycopg2.DatabaseError) as error:
-        print(f'ERROR IN GET YESTERDAY GAMES FUNCTION:\n{error}')
+        print(f'ERROR IN searchFutureGames FUNCTION:\n{error}')
+        conn.rollback()
     finally:
         if conn is not None:
             cur.close()
@@ -1287,19 +1289,60 @@ def main():
         rnD = '0'+rnD
 
     rnDateString = rnYR+'-'+rnM+'-'+rnD
-
     print(f'DATE STRING IN MAIN FUNCTION: {rnDateString}')
 
-    #! USE THIS CODE SECTION FOR RETRIVING PREVIOUSLY PLAYED GAMES WITH STATS
-    # bunchofIDS = searchPastGames(rnDateString)
-    bunchofIDS = searchPastGames()
-    for thing in bunchofIDS:
-        getGameBoxScore(thing)
-    # getAllPlayersInfo(thing)
+    def submenu1():
+        submenu1_options = ["Search today's games", "Search a specific day's games", "Search a date range", "Back"]
+        submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Submenu 1")
+        while True:
+            submenu1_choice = submenu1_terminal_menu.show()
+            if submenu1_choice == len(submenu1_options) - 1:
+                break
+            elif submenu1_choice == 0:
+                searchPastGames(rnDateString)
+            elif submenu1_choice == 1:
+                searchD = startingD = input('Enter your search date [YYYY-MM-DD]')
+                searchPastGames(searchD)
+            elif submenu1_choice == 2:
+                print(f"You have selected {submenu1_options[submenu1_choice]}")
+                startingD = input('Enter the starting date for your search [YYYY-MM-DD]')
+                endingD = input('Enter the ending date for your search [YYYY-MM-DD]')
+                searchPastGames(startingD, endingD)
 
-    #! USE THIS CODE SECTION FOR RETRIVING FUTURE GAMES WITH ODDS
-    # searchFutureGame()
-    # get_game_odds()
+    # Function to handle the second submenu
+    def submenu2():
+        submenu2_options = ["Search upcoming games", "Back"]
+        submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Submenu 2")
+        while True:
+            submenu2_choice = submenu2_terminal_menu.show()
+            if submenu2_choice == len(submenu2_options) - 1:
+                break
+            elif submenu2_choice == 0:
+                searchFutureGame()
+                getGameOdds()
+            print(f"You have selected {submenu2_options[submenu2_choice]}")
+
+    main_menu_title = "  Main Menu.\n  Press Q or Esc to quit. \n"
+    main_menu_items = ["Search for Previous Games", "Search for Future Games", "Quit"]
+    main_menu_exit = False
+
+    main_menu = TerminalMenu(
+        menu_entries=main_menu_items,
+        title=main_menu_title,
+        clear_screen=True,
+    )
+
+    while not main_menu_exit:
+        main_sel = main_menu.show()
+        if main_sel == 0:
+            submenu1()
+
+        elif main_sel == 1:
+            submenu2()
+
+        elif main_sel == 2 or main_sel == None:
+            main_menu_exit = True
+            print("Quit Selected")
 
 
 if __name__ == '__main__':
