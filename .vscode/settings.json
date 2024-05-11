@@ -8,5 +8,6 @@
     "terminal.integrated.mouseWheelScrollSensitivity": 1,
     "terminal.integrated.smoothScrolling": true,
     "editor.cursorBlinking": "phase",
-    "editor.cursorSmoothCaretAnimation": "on"
+    "editor.cursorSmoothCaretAnimation": "on",
+    "workbench.colorTheme": "Quiet Light"
 }

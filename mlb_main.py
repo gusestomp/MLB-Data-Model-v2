@@ -28,7 +28,7 @@ def convertNameToID(teamName):
         if k == teamName:
             return v
     else:
-        print('TEAM NAME COULD NOT BE CONVERTED TO ID')
+        print(f'Team id not found for {teamName}!')
         return 69
 
 
@@ -282,8 +282,7 @@ def getAllPlayersInfo(gameURLAPI):
 
 # HELPER FUNCTION: RETURNS VARIOUS THINGS ABOUT A GIVEN GAME
 def getGameInfo(gameURLAPI):
-    baseURL = 'https://statsapi.mlb.com'
-    useThisURL = baseURL + gameURLAPI
+    useThisURL = 'https://statsapi.mlb.com' + gameURLAPI
 
     response = rq.request("GET", useThisURL).json()
 
@@ -304,8 +303,7 @@ def getGameBoxScore(gameURLAPI):
     """
     FUNCTION: Get box score information for a given game and insert into database
     """
-    baseURL = 'https://statsapi.mlb.com'
-    useThisURL = baseURL + gameURLAPI
+    useThisURL = 'https://statsapi.mlb.com' + gameURLAPI
     response = rq.request("GET", useThisURL).json()
     tempGameID = response.get('gameData').get('game').get('pk')
     gameID = int(tempGameID)
@@ -355,246 +353,195 @@ def getGameBoxScore(gameURLAPI):
             conn.close()
 
 
-# FUNCTION: HELPER FUNCTION THAT RETURNS GAMES ON DK WEBSITE SCHEDULED FOR TOMORROW
-def getDKGameIDS():
-    url = "https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json"
-
-    with httpx.Client(http2=False) as client:
-        response = client.get(url, headers=headers).json()
-
-    gameGroups = response.get('eventGroup').get('events')
-    numGames = 0
-    slateDict = {}
-    fromZone = tz.gettz('UTC')
-
-    rightNow = dt.today()
-    rightNowHR = rightNow.hour
-
-    #! FIGURE THIS SHIT OUT, DEFINITELY NOT 100%
-    if rightNowHR > 0 and rightNowHR < 8:
-        searchDate = dt.today()
-    else:
-        searchDate = dt.today() + timedelta(days=1)
-
-    print(f'THE SEARCH DATE IN getDKGameOdds FUNCTION: {searchDate}')
-
-    # FOR EACH MLB GAME ON DRAFTKING'S WEBSITE
-    for event in gameGroups:
-        numGames += 1
-        gameDict = {}
-
-        # GET INFO FROM DK ABOUT GAMES
-        oddsID_DK = int(event.get('eventId'))
-        gameDate = str(event.get('startDate'))
-        gameDate = str(gameDate).replace('.0000000Z', '').replace('T', ' ')
-        gameDate = dt.strptime(gameDate, '%Y-%m-%d %H:%M:%S')
-        gameDate = gameDate.replace(tzinfo=fromZone)
-        gameDateConverted = gameDate - timedelta(seconds=21600)
-
-        # GET NAME OF TEAM AND CALL FUNCTION TO GET MATCHING MLB TEAM ID
-        awayTeamID = convertNameToID(event.get('teamShortName1'))
-        homeTeamID = convertNameToID(event.get('teamShortName2'))
-
-        # IF SEARCH DATE AND GIVEN GAME DATE MATCH
-        if gameDateConverted.date() == searchDate.date():
-            # IF THE GAME HAS NOT YET STARTED
-            if event.get('eventStatus').get('state') == 'NOT_STARTED':
-                gameDict['A'], gameDict['H'], gameDict['D'] = awayTeamID, homeTeamID, gameDate
-            slateDict[oddsID_DK] = gameDict
-    return slateDict
-
-
 #! NOT USED RIGHT NOW
-def testGetGameOdds(dkGameID, mlbGameID):
-    url = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240?format=json'
-    nonStd = 0
+# def testGetGameOdds(dkGameID, mlbGameID):
+#     url = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240?format=json'
+#     nonStd = 0
 
-    response1 = rq.request("GET", url).json()
-    eventGroupings = response1.get('eventGroup').get('offerCategories')
-    for event in eventGroupings:
-        group = str(event.get('name'))
-        if group == "Game Lines":
-            subGroup = event.get('offerSubcategoryDescriptors')
-            for subEvent in subGroup:
-                games = str(subEvent.get('name'))
-                if games == "Game":
-                    # GET ARRAY CONTAINING 3 DICTIONARIES (RUN LINE, TOTAL, MONEYLINE) AND LOOP THROUGH EACH ONE
-                    subGames = subEvent.get('offerSubcategory').get('offers')
-                    for lines in subGames:
-                        dkID = lines[0].get('eventId')
-                        if int(dkID) == dkGameID:
-                            awayML, homeML, awayRL, homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds = '', '', '', '', '', '', '', '', ''
-                            awayName, homeName = '', ''
+#     response1 = rq.request("GET", url).json()
+#     eventGroupings = response1.get('eventGroup').get('offerCategories')
+#     for event in eventGroupings:
+#         group = str(event.get('name'))
+#         if group == "Game Lines":
+#             subGroup = event.get('offerSubcategoryDescriptors')
+#             for subEvent in subGroup:
+#                 games = str(subEvent.get('name'))
+#                 if games == "Game":
+#                     # GET ARRAY CONTAINING 3 DICTIONARIES (RUN LINE, TOTAL, MONEYLINE) AND LOOP THROUGH EACH ONE
+#                     subGames = subEvent.get('offerSubcategory').get('offers')
+#                     for lines in subGames:
+#                         dkID = lines[0].get('eventId')
+#                         if int(dkID) == dkGameID:
+#                             awayML, homeML, awayRL, homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds = '', '', '', '', '', '', '', '', ''
+#                             awayName, homeName = '', ''
 
-                            # LOOPS THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
-                            for gameLines in lines:
-                                subLines = gameLines.get('outcomes')
-                                betType = int(gameLines.get('betOfferTypeId'))
+#                             # LOOPS THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
+#                             for gameLines in lines:
+#                                 subLines = gameLines.get('outcomes')
+#                                 betType = int(gameLines.get('betOfferTypeId'))
 
-                                # RUN LINES [1]
-                                if betType == 1:
-                                    # SEPARATE THE DATA BY AWAY AND HOME
-                                    for i, thing in enumerate(subLines):
-                                        # AWAY RUNLINE DATA
-                                        if i == 0:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    awayRL = v
-                                                    awayRL = Decimal(awayRL)
-                                                elif k == 'oddsAmerican':
-                                                    awayRLodds = int(v)
-                                                elif k == 'label':
-                                                    awayName = v
+#                                 # RUN LINES [1]
+#                                 if betType == 1:
+#                                     # SEPARATE THE DATA BY AWAY AND HOME
+#                                     for i, thing in enumerate(subLines):
+#                                         # AWAY RUNLINE DATA
+#                                         if i == 0:
+#                                             for k, v in thing.items():
+#                                                 if k == 'line':
+#                                                     awayRL = v
+#                                                     awayRL = Decimal(awayRL)
+#                                                 elif k == 'oddsAmerican':
+#                                                     awayRLodds = int(v)
+#                                                 elif k == 'label':
+#                                                     awayName = v
 
-                                        # HOME RUNLINE DATA
-                                        else:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    homeRL = v
-                                                    homeRL = Decimal(homeRL)
-                                                elif k == 'oddsAmerican':
-                                                    homeRLodds = int(v)
-                                                elif k == 'label':
-                                                    homeName = v
+#                                         # HOME RUNLINE DATA
+#                                         else:
+#                                             for k, v in thing.items():
+#                                                 if k == 'line':
+#                                                     homeRL = v
+#                                                     homeRL = Decimal(homeRL)
+#                                                 elif k == 'oddsAmerican':
+#                                                     homeRLodds = int(v)
+#                                                 elif k == 'label':
+#                                                     homeName = v
 
-                                # OVER/UNDER [6]
-                                elif betType == 6:
-                                    # SEPARATE THE DATA BY OVER AND UNDER
-                                    for i, thing in enumerate(subLines):
-                                        # FIRST ITERATION -- OVER DATA
-                                        if i == 0:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    totalNum = v
-                                                    totalNum = Decimal(
-                                                        totalNum)
-                                                elif k == 'oddsAmerican':
-                                                    overOdds = int(v)
+#                                 # OVER/UNDER [6]
+#                                 elif betType == 6:
+#                                     # SEPARATE THE DATA BY OVER AND UNDER
+#                                     for i, thing in enumerate(subLines):
+#                                         # FIRST ITERATION -- OVER DATA
+#                                         if i == 0:
+#                                             for k, v in thing.items():
+#                                                 if k == 'line':
+#                                                     totalNum = v
+#                                                     totalNum = Decimal(
+#                                                         totalNum)
+#                                                 elif k == 'oddsAmerican':
+#                                                     overOdds = int(v)
 
-                                        # SECOND ITERATION -- UNDER DATA
-                                        else:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    if totalNum != v:
-                                                        print(
-                                                            'BIG PROBLEM, FULL GAME TOTALS DO NOT MATCH')
-                                                elif k == 'oddsAmerican':
-                                                    underOdds = int(v)
+#                                         # SECOND ITERATION -- UNDER DATA
+#                                         else:
+#                                             for k, v in thing.items():
+#                                                 if k == 'line':
+#                                                     if totalNum != v:
+#                                                         print(
+#                                                             'BIG PROBLEM, FULL GAME TOTALS DO NOT MATCH')
+#                                                 elif k == 'oddsAmerican':
+#                                                     underOdds = int(v)
 
-                                # MONEYLINE [2]
-                                elif betType == 2:
-                                    # SEPARATE THE DATA BY AWAY AND HOME
-                                    for i, thing in enumerate(subLines):
-                                        # AWAY MONEYLINE DATA
-                                        if i == 0:
-                                            for k, v in thing.items():
-                                                if k == 'oddsAmerican':
-                                                    awayML = int(v)
-                                        # HOME MONEYLINE DATA
-                                        else:
-                                            for k, v in thing.items():
-                                                if k == 'oddsAmerican':
-                                                    homeML = int(v)
+#                                 # MONEYLINE [2]
+#                                 elif betType == 2:
+#                                     # SEPARATE THE DATA BY AWAY AND HOME
+#                                     for i, thing in enumerate(subLines):
+#                                         # AWAY MONEYLINE DATA
+#                                         if i == 0:
+#                                             for k, v in thing.items():
+#                                                 if k == 'oddsAmerican':
+#                                                     awayML = int(v)
+#                                         # HOME MONEYLINE DATA
+#                                         else:
+#                                             for k, v in thing.items():
+#                                                 if k == 'oddsAmerican':
+#                                                     homeML = int(v)
 
-                                # SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
-                                elif betType == 'None':
-                                    nonStd += 1
-                                # FAILSAFE
-                                else:
-                                    print(
-                                        'wtf happened here in getGameOdds function!')
+#                                 # SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
+#                                 elif betType == 'None':
+#                                     nonStd += 1
+#                                 # FAILSAFE
+#                                 else:
+#                                     print(
+#                                         'wtf happened here in getGameOdds function!')
 
-                            # print(f'GAME IDS (DK - MLB): ({dkGameID} - {mlbGameID}) - {awayName} vs {homeName}')
-                            # print(type(awayRL),type(awayRLodds),type(awayML))
-                            # print(type(homeRL),type(homeRLodds),type(homeML))
-                            # print(f'TOTAL: o{totalNum} @ {overOdds} // u{totalNum} @ {underOdds}')
+#                             # print(f'GAME IDS (DK - MLB): ({dkGameID} - {mlbGameID}) - {awayName} vs {homeName}')
+#                             # print(type(awayRL),type(awayRLodds),type(awayML))
+#                             # print(type(homeRL),type(homeRLodds),type(homeML))
+#                             # print(f'TOTAL: o{totalNum} @ {overOdds} // u{totalNum} @ {underOdds}')
 
-                            anotherShit = (dkGameID, mlbGameID, awayML, homeML, awayRL,
-                                           homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds)
+#                             anotherShit = (dkGameID, mlbGameID, awayML, homeML, awayRL,
+#                                            homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds)
 
-                            test_query = "INSERT INTO odds (odds_id, game_id, away_ml_odds, home_ml_odds, away_runline, home_runline, away_runline_odds, home_runline_odds, point_total, over_total_odds, under_total_odds) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (odds_id) DO UPDATE SET game_id = EXCLUDED.game_id,away_ml_odds = EXCLUDED.away_ml_odds,home_ml_odds = EXCLUDED.home_ml_odds,away_runline = EXCLUDED.away_runline,home_runline = EXCLUDED.home_runline,away_runline_odds = EXCLUDED.away_runline_odds,home_runline_odds = EXCLUDED.home_runline_odds,point_total = EXCLUDED.point_total,over_total_odds = EXCLUDED.over_total_odds,under_total_odds = EXCLUDED.under_total_odds"
+#                             test_query = "INSERT INTO odds (odds_id, game_id, away_ml_odds, home_ml_odds, away_runline, home_runline, away_runline_odds, home_runline_odds, point_total, over_total_odds, under_total_odds) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) ON CONFLICT (odds_id) DO UPDATE SET game_id = EXCLUDED.game_id,away_ml_odds = EXCLUDED.away_ml_odds,home_ml_odds = EXCLUDED.home_ml_odds,away_runline = EXCLUDED.away_runline,home_runline = EXCLUDED.home_runline,away_runline_odds = EXCLUDED.away_runline_odds,home_runline_odds = EXCLUDED.home_runline_odds,point_total = EXCLUDED.point_total,over_total_odds = EXCLUDED.over_total_odds,under_total_odds = EXCLUDED.under_total_odds"
 
-                            # CONNECT TO THE POSTGRESQL SERVER
-                            conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
-                            # CREATE A CURSOR
-                            cur = conn.cursor()
+#                             # CONNECT TO THE POSTGRESQL SERVER
+#                             conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+#                             # CREATE A CURSOR
+#                             cur = conn.cursor()
 
-                            try:
-                                cur.execute(test_query, anotherShit)
-                                conn.commit()
+#                             try:
+#                                 cur.execute(test_query, anotherShit)
+#                                 conn.commit()
 
-                            # IF UNKNOWN ERROR OCCURS, PRINT RESULTING ERROR
-                            except (Exception, psycopg2.DatabaseError) as error:
-                                print(
-                                    f'ERROR IN GET TEST getGameOdds FUNCTION [full game lines]:\n{error}')
-                                conn.rollback()
-                            finally:
-                                if conn is not None:
-                                    cur.close()
-                                    conn.close()
+#                             # IF UNKNOWN ERROR OCCURS, PRINT RESULTING ERROR
+#                             except (Exception, psycopg2.DatabaseError) as error:
+#                                 print(f'ERROR IN GET TEST getGameOdds FUNCTION [full game lines]:\n{error}')
+#                                 conn.rollback()
+#                             finally:
+#                                 if conn is not None:
+#                                     cur.close()
+#                                     conn.close()
 
-    url2 = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240/categories/724/subcategories/6821?format=json'
-    response2 = rq.request("GET", url2).json()
-    tt_eventGroupings = response2.get('eventGroup').get('offerCategories')
+#     url2 = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240/categories/724/subcategories/6821?format=json'
+#     response2 = rq.request("GET", url2).json()
+#     tt_eventGroupings = response2.get('eventGroup').get('offerCategories')
 
-    """
-    for event in tt_eventGroupings:
-        group = str(event.get('name'))
-        if group == "Game Props":
-            subGroup = event.get('offerSubcategoryDescriptors')
-            for subEvent in subGroup:
-                games = str(subEvent.get('name'))
-                if games == "Team Total Runs":
-                    # GET ARRAY CONTAINING 3 DICTIONARIES (RUN LINE, TOTAL, MONEYLINE) AND LOOP THROUGH EACH ONE
-                    subLines = subEvent.get('offerSubcategory').get('offers')
-                    for lines in subLines:
-                        counter=0
-                        away_tt_line, away_tt_over_odds, away_tt_under_odds = 0,0,0
-                        home_tt_line, home_tt_over_odds, home_tt_under_odds = 0,0,0
-                        # AN ARRAY CONTAINING 2 DICTIONARIES (OVER || UNDER)
-                        for gameLines in lines:
-                            dkID = int(gameLines.get('eventId'))
-                            if dkID == dkGameID:
-                                tt_line, tt_over_odds, tt_under_odds = '','',''
-                                subLines = gameLines.get('outcomes')
-                                # SPLIT UP THE DICTIONARIES BETWEEN OVER AND UNDERS
-                                for i, thing in enumerate(subLines):
+#     """
+#     for event in tt_eventGroupings:
+#         group = str(event.get('name'))
+#         if group == "Game Props":
+#             subGroup = event.get('offerSubcategoryDescriptors')
+#             for subEvent in subGroup:
+#                 games = str(subEvent.get('name'))
+#                 if games == "Team Total Runs":
+#                     # GET ARRAY CONTAINING 3 DICTIONARIES (RUN LINE, TOTAL, MONEYLINE) AND LOOP THROUGH EACH ONE
+#                     subLines = subEvent.get('offerSubcategory').get('offers')
+#                     for lines in subLines:
+#                         counter=0
+#                         away_tt_line, away_tt_over_odds, away_tt_under_odds = 0,0,0
+#                         home_tt_line, home_tt_over_odds, home_tt_under_odds = 0,0,0
+#                         # AN ARRAY CONTAINING 2 DICTIONARIES (OVER || UNDER)
+#                         for gameLines in lines:
+#                             dkID = int(gameLines.get('eventId'))
+#                             if dkID == dkGameID:
+#                                 tt_line, tt_over_odds, tt_under_odds = '','',''
+#                                 subLines = gameLines.get('outcomes')
+#                                 # SPLIT UP THE DICTIONARIES BETWEEN OVER AND UNDERS
+#                                 for i, thing in enumerate(subLines):
 
-                                    # FIRST ITERATION -- OVERS
-                                    if i==0:
-                                        for k,v in thing.items():
-                                            if k == 'line':
-                                                tt_line = v
-                                            elif k == 'oddsAmerican':
-                                                tt_over_odds = v
+#                                     # FIRST ITERATION -- OVERS
+#                                     if i==0:
+#                                         for k,v in thing.items():
+#                                             if k == 'line':
+#                                                 tt_line = v
+#                                             elif k == 'oddsAmerican':
+#                                                 tt_over_odds = v
 
-                                    # SECOND ITERATION -- UNDERS
-                                    else:
-                                        for k,v in thing.items():
-                                            if k == 'line':
-                                                if tt_line != v:
-                                                    print(
-                                                        'BIG PROBLEM! TEAM TOTAL LINE NOT THE SAME')
-                                            elif k == 'oddsAmerican':
-                                                tt_under_odds = v
+#                                     # SECOND ITERATION -- UNDERS
+#                                     else:
+#                                         for k,v in thing.items():
+#                                             if k == 'line':
+#                                                 if tt_line != v:
+#                                                     print(
+#                                                         'BIG PROBLEM! TEAM TOTAL LINE NOT THE SAME')
+#                                             elif k == 'oddsAmerican':
+#                                                 tt_under_odds = v
 
-                    # CHECKS TO SEE IF DATA IS FOR AWAY OR HOME TEAM, THEN UPDATES DATABASE ACCORDINGLY
-                    if counter % 2 == 0:
-                        away_tt_line, away_tt_over_odds, away_tt_under_odds = tt_line, tt_over_odds, tt_under_odds
-                    else:
-                        home_tt_line, home_tt_over_odds, home_tt_under_odds = tt_line, tt_over_odds, tt_under_odds
-                    counter+=1
+#                     # CHECKS TO SEE IF DATA IS FOR AWAY OR HOME TEAM, THEN UPDATES DATABASE ACCORDINGLY
+#                     if counter % 2 == 0:
+#                         away_tt_line, away_tt_over_odds, away_tt_under_odds = tt_line, tt_over_odds, tt_under_odds
+#                     else:
+#                         home_tt_line, home_tt_over_odds, home_tt_under_odds = tt_line, tt_over_odds, tt_under_odds
+#                     counter+=1
 
-            print(
-                f'AWAY TEAM TOTAL: o{away_tt_line} @ {away_tt_over_odds} // u{away_tt_line} @ {away_tt_under_odds}')
-            print(
-                f'HOME TEAM TOTAL: o{home_tt_line} @ {home_tt_over_odds} // u{home_tt_line} @ {home_tt_under_odds}')
-    """
+#             print(
+#                 f'AWAY TEAM TOTAL: o{away_tt_line} @ {away_tt_over_odds} // u{away_tt_line} @ {away_tt_under_odds}')
+#             print(
+#                 f'HOME TEAM TOTAL: o{home_tt_line} @ {home_tt_over_odds} // u{home_tt_line} @ {home_tt_under_odds}')
+#     """
 
 
 # FUNCTION: FINDS FULL GAME ML, RUN LINE, AND TOTALS. INSERTS INTO odds TABLE
-#! DOES NOT TAKE INTO ACCOUNT GAMES THAT ARE CURRENTLY IN PROGRESS
-def getGameOdds():
+def getGameOdds(gameDict):
     """ Summary: 
     FUNCTION THAT CALLS DK (PUBLIC) API ENDPOINT TO GET FULL GAME RUNLINE, MONEYLINE AND TOTAL
     """
@@ -604,8 +551,10 @@ def getGameOdds():
         response = client.get(url, headers=headers).json()
 
     oddsTuple = ()
-    numGames = 0
-    nonStd = 0
+    numGames, liveGames, nonStd = 0, 0, 0
+
+    # FUNCTION: GETS GAME IDS THAT ARE NOT LIVE
+    nonLiveGames = list(gameDict.keys())
 
     #! GETS FULL GAME MONEYLINE, RUN LINE AND TOTAL ODDS
     eventGroupings = response.get('eventGroup').get('offerCategories')
@@ -622,91 +571,173 @@ def getGameOdds():
                         # CREATE ALL NECESSARY VARIABLES FOR PROPER DATABASE INSERTION
                         awayName, homeName, awayML, homeML, awayRL, homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds = '', '', '', '', '', '', '', '', '', '', ''
                         dkID = lines[0].get('eventId')
+                        dkID = int(dkID)
 
-                        # -- ITERATE THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
-                        for gameLines in lines:
-                            # -- CHECK THE GAME'S STATUS
-                            if str(gameLines.get('isOpen')) == 'true':
-                                print(f'GAME ID: {someID} IS CURRENTLY IN PROGRESS! [FULL GAME]')
-                                continue
+                        # -- IF CURRENT GAME IS NOT LIVE
+                        if dkID in nonLiveGames:
+                            # -- ITERATE THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
+                            for gameLines in lines:
+                                subLines = gameLines.get('outcomes')
+                                betType = str(gameLines.get('label'))
 
-                            subLines = gameLines.get('outcomes')
-                            betType = str(gameLines.get('label'))
+                                # -- RUN LINES
+                                if betType == 'Run Line':
+                                    # SEPARATE THE DATA BY AWAY AND HOME
+                                    for i, thing in enumerate(subLines):
+                                        # -- AWAY RUNLINE DATA
+                                        if i == 0:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    awayRL = v
+                                                    awayRL = Decimal(awayRL)
+                                                elif k == 'oddsAmerican':
+                                                    awayRLodds = v
+                                                elif k == 'label':
+                                                    awayName = v
+                                        # -- HOME RUNLINE DATA
+                                        else:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    homeRL = v
+                                                    homeRL = Decimal(homeRL)
+                                                elif k == 'oddsAmerican':
+                                                    homeRLodds = v
+                                                elif k == 'label':
+                                                    homeName = v
 
-                            # -- RUN LINES
-                            if betType == 'Run Line':
-                                # SEPARATE THE DATA BY AWAY AND HOME
-                                for i, thing in enumerate(subLines):
-                                    # -- AWAY RUNLINE DATA
-                                    if i == 0:
-                                        for k, v in thing.items():
-                                            if k == 'line':
-                                                awayRL = v
-                                                awayRL = Decimal(awayRL)
-                                            elif k == 'oddsAmerican':
-                                                awayRLodds = v
-                                            elif k == 'label':
-                                                awayName = v
-                                    # -- HOME RUNLINE DATA
-                                    else:
-                                        for k, v in thing.items():
-                                            if k == 'line':
-                                                homeRL = v
-                                                homeRL = Decimal(homeRL)
-                                            elif k == 'oddsAmerican':
-                                                homeRLodds = v
-                                            elif k == 'label':
-                                                homeName = v
+                                # -- OVER/UNDER
+                                elif betType == 'Total':
+                                    # -- SEPARATE THE DATA BY OVER AND UNDER
+                                    for i, thing in enumerate(subLines):
+                                        # -- FIRST ITERATION -- OVER DATA
+                                        if i == 0:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    totalNum = v
+                                                    totalNum = Decimal(totalNum)
+                                                elif k == 'oddsAmerican':
+                                                    overOdds = v
+                                        # -- SECOND ITERATION -- UNDER DATA
+                                        else:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    if totalNum != v:
+                                                        print('BIG PROBLEM, FULL GAME TOTALS DO NOT MATCH')
+                                                elif k == 'oddsAmerican':
+                                                    underOdds = v
 
-                            # -- OVER/UNDER
-                            elif betType == 'Total':
-                                # -- SEPARATE THE DATA BY OVER AND UNDER
-                                for i, thing in enumerate(subLines):
-                                    # -- FIRST ITERATION -- OVER DATA
-                                    if i == 0:
-                                        for k, v in thing.items():
-                                            if k == 'line':
-                                                totalNum = v
-                                                totalNum = Decimal(totalNum)
-                                            elif k == 'oddsAmerican':
-                                                overOdds = v
-                                    # -- SECOND ITERATION -- UNDER DATA
-                                    else:
-                                        for k, v in thing.items():
-                                            if k == 'line':
-                                                if totalNum != v:
-                                                    print(
-                                                        'BIG PROBLEM, FULL GAME TOTALS DO NOT MATCH')
-                                            elif k == 'oddsAmerican':
-                                                underOdds = v
+                                # -- MONEYLINE
+                                elif betType == 'Moneyline':
+                                    # -- SEPARATE THE DATA BY AWAY AND HOME
+                                    for i, thing in enumerate(subLines):
+                                        # -- AWAY MONEYLINE DATA
+                                        if i == 0:
+                                            for k, v in thing.items():
+                                                if k == 'oddsAmerican':
+                                                    awayML = v
+                                        # -- HOME MONEYLINE DATA
+                                        else:
+                                            for k, v in thing.items():
+                                                if k == 'oddsAmerican':
+                                                    homeML = v
 
-                            # -- MONEYLINE
-                            elif betType == 'Moneyline':
-                                # -- SEPARATE THE DATA BY AWAY AND HOME
-                                for i, thing in enumerate(subLines):
-                                    # -- AWAY MONEYLINE DATA
-                                    if i == 0:
-                                        for k, v in thing.items():
-                                            if k == 'oddsAmerican':
-                                                awayML = v
-                                    # -- HOME MONEYLINE DATA
-                                    else:
-                                        for k, v in thing.items():
-                                            if k == 'oddsAmerican':
-                                                homeML = v
+                                # -- SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
+                                elif betType == 'None':
+                                    nonStd += 1
+                                # -- FAILSAFE
+                                else:
+                                    print('wtf happened here in getGameOdds function!')
 
-                            # -- SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
-                            elif betType == 'None':
-                                nonStd += 1
-                            # -- FAILSAFE
-                            else:
-                                print('wtf happened here in getGameOdds function!')
+                            if len(awayName) != 0 or len(homeName) != 0:
+                                print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
+                                numGames += 1
+                                tempTuple = (dkID, homeML, awayML, homeRL, homeRLodds, awayRL, awayRLodds, totalNum, overOdds, underOdds),
+                                oddsTuple += tempTuple
 
-                        if len(awayName) != 0 or len(homeName) != 0:
-                            # print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
-                            numGames += 1
-                            tempTuple = (dkID, homeML, awayML, homeRL, homeRLodds, awayRL, awayRLodds, totalNum, overOdds, underOdds),
-                            oddsTuple += tempTuple
+                        # -- IF CURRENT GAME IS LIVE
+                        elif dkID not in nonLiveGames:
+                            # -- ITERATE THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
+                            for gameLines in lines:
+                                subLines = gameLines.get('outcomes')
+                                betType = str(gameLines.get('label'))
+
+                                # -- RUN LINES
+                                if betType == 'Run Line':
+                                    # -- SEPARATE THE DATA BY AWAY AND HOME
+                                    for i, thing in enumerate(subLines):
+                                        # -- AWAY RUNLINE DATA
+                                        if i == 0:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    awayRL = v
+                                                    awayRL = Decimal(awayRL)
+                                                elif k == 'oddsAmerican':
+                                                    awayRLodds = v
+                                                elif k == 'label':
+                                                    awayName = v
+                                        # -- HOME RUNLINE DATA
+                                        else:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    homeRL = v
+                                                    homeRL = Decimal(homeRL)
+                                                elif k == 'oddsAmerican':
+                                                    homeRLodds = v
+                                                elif k == 'label':
+                                                    homeName = v
+
+                                # -- OVER/UNDER
+                                elif betType == 'Total':
+                                    # -- SEPARATE THE DATA BY OVER AND UNDER
+                                    for i, thing in enumerate(subLines):
+                                        # -- FIRST ITERATION -- OVER DATA
+                                        if i == 0:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    totalNum = v
+                                                    totalNum = Decimal(totalNum)
+                                                elif k == 'oddsAmerican':
+                                                    overOdds = v
+                                        # -- SECOND ITERATION -- UNDER DATA
+                                        else:
+                                            for k, v in thing.items():
+                                                if k == 'line':
+                                                    if totalNum != v:
+                                                        print('BIG PROBLEM, FULL GAME TOTALS DO NOT MATCH')
+                                                elif k == 'oddsAmerican':
+                                                    underOdds = v
+
+                                # -- MONEYLINE
+                                elif betType == 'Moneyline':
+                                    # -- SEPARATE THE DATA BY AWAY AND HOME
+                                    for i, thing in enumerate(subLines):
+                                        # -- AWAY MONEYLINE DATA
+                                        if i == 0:
+                                            for k, v in thing.items():
+                                                if k == 'oddsAmerican':
+                                                    awayML = v
+                                        # -- HOME MONEYLINE DATA
+                                        else:
+                                            for k, v in thing.items():
+                                                if k == 'oddsAmerican':
+                                                    homeML = v
+
+                                # -- SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
+                                elif betType == 'None':
+                                    nonStd += 1
+                                # -- FAILSAFE
+                                else:
+                                    print('wtf happened here in getGameOdds function!')
+
+                            if len(awayName) != 0 or len(homeName) != 0:
+                                print(f'---- GAME CURRENTLY LIVE ----\nDK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
+                                liveGames += 1
+
+                        # -- FAILSAFE IN CASE OF SOMETHING WENT WRONG
+                        else:
+                            print('SOS SOS SOS')
+
+    totGames = numGames + liveGames
 
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
@@ -755,7 +786,7 @@ def getGameOdds():
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'Updated odds database with {numGames} games (FULL GAME LINES)')
+            print(f'\nLive Games on DK: {liveGames} | Future Games on DK: {numGames} | Total Games on DK: {totGames}\nUpdated odds database with {numGames} games (full game lines) in getGameOdds function\n')
 
 
 # * NOT USED CURRENTLY
@@ -1190,29 +1221,11 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
 
 # FUNCTION: FINDS IDS FOR DK AND MLB, INSERTS INTO odds TABLE TOGETHER
 def searchFutureGame():
-    url1 = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate='
-    url2 = '&endDate='
-
-    rightNow = dt.today()
-    rightNowHR = rightNow.hour
-    print(rightNowHR)
-
-    #! FIGURE THIS SHIT OUT
-    if rightNowHR > 0 and rightNowHR < 8:
-        searchDate = dt.today()
-        searchDate = searchDate.strftime('%Y-%m-%d')
-    else:
-        searchDate = dt.today() + timedelta(days=1)
-        searchDate = searchDate.strftime('%Y-%m-%d')
-
-    print(f'THE SEARCH DATE IN searchFutureGame FUNCTION: {searchDate}')
-
+    today, tomorrow = dt.today(), dt.today() + timedelta(days=1)
+    today, tomorrow = today.strftime('%Y-%m-%d'), tomorrow.strftime('%Y-%m-%d')
+    url = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate=' + today + '&endDate=' + tomorrow
     fromZone = tz.gettz('UTC')
-    numGames = 0
-    idsTuple = ()
-    bookmakerID = 'draftkings'
-    gameCounter = 0
-    url = url1 + searchDate + url2 + searchDate
+    numGames, matchingNumGames, bookmakerID, idsTuple = 0, 0, 'draftkings', ()
 
     response = rq.request("GET", url).json()
     allGames = response.get('dates')[0].get('games')
@@ -1244,17 +1257,17 @@ def searchFutureGame():
                     for v in dkGameDict[dkGameID].values():
                         # APPEND DICT VALUES INTO SEPARATE LIST
                         DK_ID_dict.append(v)
-                    # IF 1ST & 2ND ELEMENTS MATCH THE AWAY AND HOME TEAMS
-                    if DK_ID_dict[0] is awayTeamID and DK_ID_dict[1] is homeTeamID:
-                        # CHECK TO MAKE SURE THAT GAME START DATE/TIME MATCH
-                        if scheduledGameTimeUTC.date() == DK_ID_dict[2].date():
-                            gameCounter += 1
-                            print(f'{DK_ID_dict[0]} vs {DK_ID_dict[1]}')
-                            print(f'{scheduledGameTimeUTC.date()} vs {DK_ID_dict[2].date()}')
-                            print(f'DK ID: {dkGameID}\nMLB ID: {mlbGameID}\n')
 
+                    # ENSURE THAT THE AWAY AND HOME TEAMS MATCH
+                    if DK_ID_dict[0] is awayTeamID and DK_ID_dict[1] is homeTeamID:
+                        # ENSURE THAT THE SCHEDULED DATE MATCHES
+                        if scheduledGameTimeUTC.date() == DK_ID_dict[2].date():
+                            matchingNumGames += 1
+                            # print(f'{DK_ID_dict[0]} vs {DK_ID_dict[1]}\n{scheduledGameTimeUTC.date()} vs {DK_ID_dict[2].date()}\nDK ID: {dkGameID}\nMLB ID: {mlbGameID}\n')
                             tempTuple = (dkGameID, mlbGameID, bookmakerID),
                             idsTuple += tempTuple
+
+    print(f'numGames: {numGames}\nmatchingGameCounter: {matchingNumGames}\n')
 
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
@@ -1268,13 +1281,51 @@ def searchFutureGame():
         conn.commit()
 
     except (Exception, psycopg2.DatabaseError) as error:
-        print(f'ERROR IN searchFutureGames FUNCTION:\n{error}')
+        print(f'ERROR IN searchFutureGames FUNCTION: {error}')
         conn.rollback()
     finally:
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'{gameCounter} IDS SCRAPED AND ADDED TO DATABASE (searchFutureGames FUNCTION)')
+            print(f'{matchingNumGames} IDS SCRAPED AND ADDED TO DATABASE (searchFutureGames FUNCTION)')
+
+
+# FUNCTION: HELPER FUNCTION THAT RETURNS FUTURE GAMES ON DK WEBSITE
+def getDKGameIDS():
+    url = "https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json"
+
+    with httpx.Client(http2=False) as client:
+        response = client.get(url, headers=headers).json()
+
+    gameGroups = response.get('eventGroup').get('events')
+    numGames = 0
+    slateDict = {}
+    fromZone = tz.gettz('UTC')
+
+    # FOR EACH GAME (DK DATA)
+    for event in gameGroups:
+        numGames += 1
+        gameDict = {}
+
+        # GET INFO FROM DK ABOUT GAMES
+        oddsID_DK = int(event.get('eventId'))
+        gameDate = str(event.get('startDate'))
+        gameDate = str(gameDate).replace('.0000000Z', '').replace('T', ' ')
+        gameDate = dt.strptime(gameDate, '%Y-%m-%d %H:%M:%S')
+        gameDate = gameDate.replace(tzinfo=fromZone)
+
+        # GET NAME OF TEAM AND CALL FUNCTION TO GET MATCHING MLB TEAM ID
+        awayTeamID = convertNameToID(event.get('teamShortName1'))
+        homeTeamID = convertNameToID(event.get('teamShortName2'))
+
+        # IF THE GAME HAS NOT YET STARTED
+        if event.get('eventStatus').get('state') == 'NOT_STARTED':
+            gameDict['A'], gameDict['H'], gameDict['D'] = awayTeamID, homeTeamID, gameDate
+        else:
+            continue
+        slateDict[oddsID_DK] = gameDict
+    print(f'\nThere are {numGames} games not currently in progress found on DraftKings website\n')
+    return slateDict
 
 
 #! -----END OF PRIMARY FUNCTIONS -----
@@ -1282,18 +1333,20 @@ def searchFutureGame():
 
 def main():
     rightNow = dt.today()
-    rnYR, rnM, rnD = str(rightNow.year), str(rightNow.month), str(rightNow.day)
+    rnYR, rnM, rnD, yestD = str(rightNow.year), str(rightNow.month), str(rightNow.day), str(rightNow.day-1)
     if len(rnM) == 1:
         rnM = '0'+rnM
     if len(rnD) == 1:
         rnD = '0'+rnD
+        yestD = '0'+yestD
 
     rnDateString = rnYR+'-'+rnM+'-'+rnD
+    yestDateString = rnYR+'-'+rnM+'-'+yestD
     print(f'DATE STRING IN MAIN FUNCTION: {rnDateString}')
 
-    def submenu1():
-        submenu1_options = ["Search today's games", "Search a specific day's games", "Search a date range", "Back"]
-        submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Submenu 1")
+    def yesterdayMenu():
+        submenu1_options = ["Search today's games", "Search yesterday's games", "Search a specific day's games", "Search a date range", "Back"]
+        submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Check past games Menu")
         while True:
             submenu1_choice = submenu1_terminal_menu.show()
             if submenu1_choice == len(submenu1_options) - 1:
@@ -1301,44 +1354,36 @@ def main():
             elif submenu1_choice == 0:
                 searchPastGames(rnDateString)
             elif submenu1_choice == 1:
+                searchPastGames(yestDateString)
+            elif submenu1_choice == 2:
                 searchD = startingD = input('Enter your search date [YYYY-MM-DD]')
                 searchPastGames(searchD)
-            elif submenu1_choice == 2:
+            elif submenu1_choice == 3:
                 print(f"You have selected {submenu1_options[submenu1_choice]}")
                 startingD = input('Enter the starting date for your search [YYYY-MM-DD]')
                 endingD = input('Enter the ending date for your search [YYYY-MM-DD]')
                 searchPastGames(startingD, endingD)
 
-    # Function to handle the second submenu
-    def submenu2():
-        submenu2_options = ["Search upcoming games", "Back"]
-        submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Submenu 2")
-        while True:
-            submenu2_choice = submenu2_terminal_menu.show()
-            if submenu2_choice == len(submenu2_options) - 1:
-                break
-            elif submenu2_choice == 0:
-                searchFutureGame()
-                getGameOdds()
-            print(f"You have selected {submenu2_options[submenu2_choice]}")
-
-    main_menu_title = "  Main Menu.\n  Press Q or Esc to quit. \n"
+    main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
     main_menu_items = ["Search for Previous Games", "Search for Future Games", "Quit"]
     main_menu_exit = False
 
     main_menu = TerminalMenu(
         menu_entries=main_menu_items,
         title=main_menu_title,
-        clear_screen=True,
+        clear_screen=False,
     )
 
     while not main_menu_exit:
         main_sel = main_menu.show()
         if main_sel == 0:
-            submenu1()
+            yesterdayMenu()
 
         elif main_sel == 1:
-            submenu2()
+            searchFutureGame()
+
+            tempDict = getDKGameIDS()
+            getGameOdds(tempDict)
 
         elif main_sel == 2 or main_sel == None:
             main_menu_exit = True
