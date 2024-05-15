@@ -51,39 +51,6 @@ function MLBData() {
       </div>
     </div>
   );
-
-  /*  
-  return (
-    <div>
-      <h1>Game Data</h1>
-      <p>Number of games today: {data.count}</p>
-      <pre>{JSON.stringify(data.rows, null, 2)}</pre>
-    </div>
-  );
-
-   return (
-    <div className="container p5-md">
-      <div className="row">
-        {data.map((item, index) => (
-          <div className="col-sm-6" key={index}>
-            <div className="card">
-              <div className="card-header">{item.venue}</div>
-              <div className="card-body bodyTest">
-                <h5 className="card-title">
-                  {item.away_team_abbreviation} vs.{" "}
-                  {item.home_team_abbreviation}
-                </h5>
-                <p className="card-text">
-                  Scheduled for {item.local_scheduled_date} at{" "}
-                  {item.local_scheduled_time}
-                </p>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
-    </div>
-  ); */
 }
 
 export default MLBData;

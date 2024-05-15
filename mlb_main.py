@@ -14,15 +14,102 @@ from dateutil import tz
 from decimal import Decimal
 from simple_term_menu import TerminalMenu
 import time
+from math import inf
 
 headers = {
     'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15'
 }
 
+""" 
+DEFAULT DRAFTKINGS API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
+
+GAME LINES: 84240?format=json
+FIRST 5 INNINGS - MONEYLINE, RUN LINE, TOTAL: 84240/categories/729?format=json
+X INNING - TEAM TOTALS: 84240/categories/729/subcategories/12859?format=json
+"""
+
+
+def getClosestF5TotalRunsLine(over, under):
+    """
+    This function finds the closest F5 total runs line(s) given two dictionaries, 'over' and 'under', representing the over and under odds for various total run lines.
+
+    Args:
+        over (dict): A dictionary where the keys are the total run lines and the values are the corresponding over odds.
+        under (dict): A dictionary where the keys are the total run lines and the values are the corresponding under odds.
+
+    Returns: 
+        tuple: A tuple containing two dictionaries:
+            1. closest_over: A dictionary containing the closest over odds, where the keys are the total run lines and the values are the corresponding over odds.
+            2. closest_under: A dictionary containing the closest under odds, where the keys are the total run lines and the values are the corresponding under odds.
+
+    The function calculates the absolute difference between each odds value and 110 (the standard odds value), and finds the line(s) where the sum of the over and under absolute differences is minimized. If multiple lines have the same minimum sum of absolute differences, all of those lines are included in the returned dictionaries.
+    """
+
+    def abs_diff(odds):
+        return abs(odds + 110)
+
+    closest_lines = []
+    min_diff_sum = inf
+
+    for line in set(over.keys()) & set(under.keys()):
+        over_diff = abs_diff(over[line])
+        under_diff = abs_diff(under[line])
+        diff_sum = over_diff + under_diff
+
+        if diff_sum < min_diff_sum:
+            min_diff_sum = diff_sum
+            closest_lines = [(line, over[line], under[line])]
+        elif diff_sum == min_diff_sum:
+            closest_lines.append((line, over[line], under[line]))
+
+    closest_over = {line: odds_over for line, odds_over, _ in closest_lines}
+    closest_under = {line: odds_under for line, _, odds_under in closest_lines}
+
+    return closest_over, closest_under
+
+
+def getClosestF5RunlineLine(away, home):
+    """
+    This function finds the closest F5 runline odds for both the away and home teams given two dictionaries, 'away' and 'home', representing the away and home runline odds.
+
+    Args:
+        away (dict): A dictionary where the keys are the runline values and the values are the corresponding away odds.
+        home (dict): A dictionary where the keys are the runline values and the values are the corresponding home odds.
+
+    Returns:
+        tuple: A tuple containing two tuples:
+            1. The first tuple contains the away runline value and the corresponding away odds that are closest to -110.
+            2. The second tuple contains the home runline value and the corresponding home odds that are closest to -110.
+
+    The function calculates the absolute difference between each odds value and -110 (the standard runline odds value) for both the away and home dictionaries. It then finds the indices of the values with the minimum absolute difference for each dictionary. If the chosen runline values are the same for both away and home, the function swaps the away index to ensure different runline values are returned.
+    """
+
+    away_keys = list(away.keys())
+    away_values = list(away.values())
+    home_keys = list(home.keys())
+    home_values = list(home.values())
+
+    # Find the index of the value closest to -110 in each dictionary
+    away_diffs = [abs(value + 110) for value in away_values]
+    away_idx = away_diffs.index(min(away_diffs))
+    home_diffs = [abs(value + 110) for value in home_values]
+    home_idx = home_diffs.index(min(home_diffs))
+
+    # Ensure the chosen keys are different
+    if away_keys[away_idx] == home_keys[home_idx]:
+        away_idx = 1 - away_idx
+
+    away_key = away_keys[away_idx]
+    away_line = away_values[away_idx]
+    home_key = home_keys[home_idx]
+    home_line = home_values[home_idx]
+
+    return (away_key, away_line), (home_key, home_line)
+
 
 # FUNCTION: HELPER FUNCTION THAT CONVERTS A TEAM NAME TO TEAM ID
 def convertNameToID(teamName):
-    conversionDict = {"ARI": 109, "ATL": 144, "BAL": 110, "BOS": 111, "CHC": 112, "CWS": 145, "CIN": 113, "CLE": 114, "COL": 115, "DET": 116, "MIA": 146, "HOU": 117, "KC": 118, "LAA": 108, "LAD": 119, "MIL": 158, "MIN": 142, "NYM": 121, "NYY": 147, "OAK": 133, "PHI": 143, "PIT": 134, "SD": 135, "SEA": 136, "SFG": 137, "STL": 138, "TB": 139, "TEX": 140, "TOR": 141, "WAS": 120}
+    conversionDict = {"ARI": 109, "ATL": 144, "BAL": 110, "BOS": 111, "CHC": 112, "CWS": 145, "CIN": 113, "CLE": 114, "COL": 115, "DET": 116, "MIA": 146, "HOU": 117, "KC": 118, "LAA": 108, "LAD": 119, "MIL": 158, "MIN": 142, "NYM": 121, "NYY": 147, "OAK": 133, "PHI": 143, "PIT": 134, "SD": 135, "SEA": 136, "SFG": 137, "STL": 138, "TB": 139, "TEX": 140, "TOR": 141, "WAS": 120, "NY Mets": 121, "NY Yankees": 147, "LA Angels":  108, "LA Dodgers": 119, "CHI White Sox": 145, "CHI Cubs": 112, "SF": 137}
 
     for k, v in conversionDict.items():
         if k == teamName:
@@ -32,7 +119,7 @@ def convertNameToID(teamName):
         return 69
 
 
-# [BARELY STARTED] GET ALL TEAM STATS FROM A GIVEN GAME
+#! [BARELY STARTED] GET ALL TEAM STATS FROM A GIVEN GAME
 def getSingleGameTeamStats(gameURLAPI):
     """Summary:
     HELPER FUNCTION THAT RETRIEVES A SINGULAR GAME'S TEAM DATA (WILL EVENTUALLY WILL ADD TO DATABASE)
@@ -63,7 +150,7 @@ def getSingleGameTeamStats(gameURLAPI):
     # pp.pprint(homeBattingKeys)
 
 
-# [PARTIALLY DONE] GET ALL STATS FOR ALL PLAYERS WHO PLAYED IN A GIVEN GAME
+#! [PARTIALLY DONE] GET ALL STATS FOR ALL PLAYERS WHO PLAYED IN A GIVEN GAME
 def getSingleGamePlayerStats(gameURLAPI, theGameID, awayTeamName, homeTeamName):
     """Summary:
     HELPER FUNCTION THAT RETRIEVES A SINGULAR GAME'S PLAYER DATA (WILL EVENTUALLY WILL ADD TO DATABASE)
@@ -352,9 +439,6 @@ def getGameBoxScore(gameURLAPI):
             cur.close()
             conn.close()
 
-
-#! NOT USED RIGHT NOW
-# def testGetGameOdds(dkGameID, mlbGameID):
 #     url = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240?format=json'
 #     nonStd = 0
 
@@ -540,7 +624,7 @@ def getGameBoxScore(gameURLAPI):
 #     """
 
 
-# FUNCTION: FINDS FULL GAME ML, RUN LINE, AND TOTALS. INSERTS INTO odds TABLE
+# FUNCTION: FINDS FULL GAME ML, RUN LINE, AND TOTALS. UPDATES INTO odds TABLE
 def getGameOdds(gameDict):
     """ Summary: 
     FUNCTION THAT CALLS DK (PUBLIC) API ENDPOINT TO GET FULL GAME RUNLINE, MONEYLINE AND TOTAL
@@ -649,12 +733,12 @@ def getGameOdds(gameDict):
                                     print('wtf happened here in getGameOdds function!')
 
                             if len(awayName) != 0 or len(homeName) != 0:
-                                print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
+                                # print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
                                 numGames += 1
                                 tempTuple = (dkID, homeML, awayML, homeRL, homeRLodds, awayRL, awayRLodds, totalNum, overOdds, underOdds),
                                 oddsTuple += tempTuple
 
-                        # -- IF CURRENT GAME IS LIVE
+                        # -- IF CURRENT GAME IS LIVE (not necessarily needed)
                         elif dkID not in nonLiveGames:
                             # -- ITERATE THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
                             for gameLines in lines:
@@ -770,7 +854,7 @@ def getGameOdds(gameDict):
                 item[7],  # over_under
                 item[8],  # over_odds
                 item[9],  # under_odds
-                item[0],  # odds_id (moved to the end)
+                item[0],  # odds_id
             )
             for item in oddsTuple
         ]
@@ -786,314 +870,185 @@ def getGameOdds(gameDict):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'\nLive Games on DK: {liveGames} | Future Games on DK: {numGames} | Total Games on DK: {totGames}\nUpdated odds database with {numGames} games (full game lines) in getGameOdds function\n')
+            print(f'[FULL GAME LINES]\nLive Games on DK: {liveGames} | Future Games on DK: {numGames} | Total Games on DK: {totGames}\nUpdated odds database with {numGames} games (full game lines) in getGameOdds function\n')
 
 
-# * NOT USED CURRENTLY
-def get_F5_odds():
+# FUNCTION: FINDS FIRST 5 MONEYLINE, RUN LINE, AND TOTALS. UPDATES TO odds TABLE
+def getF5Odds(gameDict):
     """ Summary: 
     FUNCTION THAT SCRAPES AND UPDATES THE DATABASE WITH F5 TEAM TOTALS (OVER/UNDERS)
     """
-    url = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/6459?format=json'
-    nonStd = 0
-    response1 = rq.request("GET", url).json()
-    f5_event_groupings = response1.get('eventGroup').get('offerCategories')
+    url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json'
+
+    with httpx.Client(http2=False) as client:
+        response = client.get(url, headers=headers).json()
+
+    # FUNCTION: GETS GAME IDS THAT ARE NOT LIVE
+    nonLiveGames = list(gameDict.keys())
+
+    print(f'There are {len(nonLiveGames)} upcoming games (NOT LIVE) on DK website')
+
+    oddsF5Tuple = ()
+    numGames, liveGames, nonStd = 0, 0, 0
+    f5OfferCategories = response.get('eventGroup').get('offerCategories')
 
     # LOOP FOR F5 RUN LINES, TOTALS AND MONEYLINES
-    for event in f5_event_groupings:
-        group = str(event.get('name'))
-        if group == "Innings":
-            subGroup = event.get('offerSubcategoryDescriptors')
-            for subEvent in subGroup:
-                games = str(subEvent.get('name'))
-                if games == "1st 5 Innings":
-                    subGames = subEvent.get('offerSubcategory').get('offers')
-                    # NUMEROUS NESTED ARRAY WITH ALL MLB GAMES IN THE DAY
-                    for lines in subGames:
-                        # AN ARRAY CONTAINING 3 DICTIONARY ELEMENTS EACH (RUN LINE || O/U || MONEYLINE)
-                        for gameLines in lines:
-                            someID = str(gameLines.get('eventId'))
+    for offerCategory in f5OfferCategories:
+        if str(offerCategory.get('name')) == "Innings":
+            subcategoryDescriptor = offerCategory.get('offerSubcategoryDescriptors')
+            for subCategory in subcategoryDescriptor:
+                if str(subCategory.get('name')) == "1st 5 Innings":
+                    offerSubCategory = subCategory.get('offerSubcategory')
+                    if (str(offerSubCategory.get('name'))) == "1st 5 Innings":
+                        offers = offerSubCategory.get('offers')
+                        for game in offers:
+                            gameID = int(game[0].get('eventId'))
+                            #! NOT SURE IF WORKING -- SHOULD ONLY LOOK AT NON-LIVE GAMES
+                            if gameID in nonLiveGames:
+                                awayF5MLodds, homeF5MLodds = 0, 0
+                                awayF5RN, homeF5RN, awayF5RNodds, homeF5RNodds = 0, 0, 0, 0
+                                f5TotalNum, f5UnderOdds, f5OverOdds = 0, 0, 0
 
-                            if str(gameLines.get('isOpen')) == 'true':
-                                print(
-                                    f'GAME ID: {someID} IS CURRENTLY LIVE! [F5 LINES]')
-                                continue
+                                # -- ITERATE THROUGH F5 ML, RUNLINE, TOTAL
+                                for gameOffer in game:
+                                    # -- FIRST 5 MONEYLINE
+                                    if str(gameOffer.get('label')) == '1st 5 Innings':
+                                        # GET AWAY AND HOME DATA SEPARATELY
+                                        awayf5ML = gameOffer.get('outcomes')[0]
+                                        homef5ML = gameOffer.get('outcomes')[1]
 
-                            subLines = gameLines.get('outcomes')
-                            betType = str(gameLines.get('label'))
+                                        # ITERATE THROUGH EACH DICT SEPERATELY
+                                        for (awayKey, awayVal), (homeKey, homeVal) in zip(awayf5ML.items(), homef5ML.items()):
+                                            if awayKey == 'oddsAmerican' and homeKey == 'oddsAmerican':
+                                                awayF5MLodds, homeF5MLodds = int(awayVal), int(homeVal)
 
-                            awayf5RLline, awayf5RLodds, awayf5ML = '', '', ''
-                            homef5RLline, homef5RLodds, homef5ML = '', '', ''
-                            f5totalline, f5overodds, f5underodds = '', '', ''
+                                    # -- F5 RUN LINE
+                                    elif str(gameOffer.get('label')) == 'Run Line - 1st 5 Innings':
+                                        f5RunLineLines = gameOffer.get('outcomes')
+                                        tempAwayOdds, tempHomeOdds = {}, {}
+                                        for i, thing in enumerate(f5RunLineLines):
+                                            # -- ONLY AWAY LINES
+                                            if i % 2 == 0:
+                                                awayOdds, awayLine = 0, 0
+                                                for k, v in thing.items():
+                                                    if k == 'oddsAmerican':
+                                                        awayOdds = int(v)
+                                                    elif k == 'line':
+                                                        awayLine = float(v)
+                                                if awayLine in [-0.5, 0.5]:
+                                                    tempAwayOdds.update({awayLine: awayOdds})
 
-                            # CONNECT TO THE POSTGRESQL SERVER
-                            conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
-                            # CREATE A CURSOR
-                            cur = conn.cursor()
+                                            # -- ONLY HOME LINES
+                                            else:
+                                                homeOdds, homeLine = 0, 0
+                                                for k, v in thing.items():
+                                                    if k == 'oddsAmerican':
+                                                        homeOdds = int(v)
+                                                    elif k == 'line':
+                                                        homeLine = float(v)
+                                                if homeLine in [-0.5, 0.5]:
+                                                    tempHomeOdds.update({homeLine: homeOdds})
 
-                            try:
-                                #
-                                if betType == 'Run Line 1st 5 Innings':
-                                    for i, thing in enumerate(subLines):
-                                        if i == 0:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    awayf5RLline = v
-                                                elif k == 'oddsAmerican':
-                                                    awayf5RLodds = v
+                                        # -- CALL HELPER FUNCTION TO CHOOSE THE CORRECT F5 RUN LINE
+                                        rlAway, rlHome = getClosestF5RunlineLine(tempAwayOdds, tempHomeOdds)
+                                        awayF5RN, awayF5RNodds = rlAway
+                                        homeF5RN, homeF5RNodds = rlHome
+
+                                    # -- F5 TOTAL RUNS
+                                    elif str(gameOffer.get('label')) == 'Total Runs - 1st 5 Innings':
+                                        f5TotalLines = gameOffer.get('outcomes')
+                                        tempUnderTotal, tempOverTotal = {}, {}
+                                        for i, thing in enumerate(f5TotalLines):
+                                            # -- ONLY OVER LINES
+                                            if i % 2 == 0:
+                                                overLine, overOdds = 0, 0
+                                                for k, v in thing.items():
+                                                    if k == 'oddsAmerican':
+                                                        overOdds = int(v)
+                                                    elif k == 'line':
+                                                        overLine = float(v)
+                                                tempOverTotal.update({overLine: overOdds})
+
+                                            else:
+                                                underLine, underOdds = 0, 0
+                                                for k, v in thing.items():
+                                                    if k == 'oddsAmerican':
+                                                        underOdds = int(v)
+                                                    elif k == 'line':
+                                                        underLine = float(v)
+                                                tempUnderTotal.update({underLine: underOdds})
+
+                                        # -- ENSURE THAT BOTH TOTAL RUN DICTS ARE THE SAME LENGTH
+                                        if len(tempOverTotal) == len(tempUnderTotal):
+                                            totalOver, totalUnder = getClosestF5TotalRunsLine(tempOverTotal, tempUnderTotal)
+                                            if list(totalOver.keys())[0] != list(totalUnder.keys())[0]:
+                                                print(f'FOR SOME REASON {gameID} F5 TOTAL RUN LINE IS NOT THE SAME!!')
+                                            else:
+                                                f5TotalNum = list(totalOver.keys())[0]
+                                                f5OverOdds = list(totalOver.values())[0]
+                                                f5UnderOdds = list(totalUnder.values())[0]
                                         else:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    homef5RLline = v
-                                                elif k == 'oddsAmerican':
-                                                    homef5RLodds = v
-                                    # ADD TO DATABASE
-                                    cur.execute("""
-                                        UPDATE game_odds
-                                        SET away_f5_runline = (%s),
-                                            away_f5_runline_odds = (%s),
-                                            home_f5_runline = (%s),
-                                            home_f5_runline_odds = (%s)
-                                        WHERE game_id = (%s)
-                                        """, (awayf5RLline, awayf5RLodds, homef5RLline, homef5RLodds, someID,))
-                                    conn.commit()
+                                            print(f'FOR SOME REASON {gameID} F5 TOTAL RUNS ARE NOT THE SAME LENGTH!')
 
-                                elif betType == 'Total 1st 5 Innings':
-                                    # SEPARATE THE DATA BY OVER AND UNDER
-                                    for i, thing in enumerate(subLines):
-                                        # FIRST ITERATION -- OVER DATA
-                                        if i == 0:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    f5totalline = v
-                                                elif k == 'oddsAmerican':
-                                                    f5overodds = v
-                                        # SECOND ITERATION -- UNDER DATA
-                                        else:
-                                            for k, v in thing.items():
-                                                if k == 'line':
-                                                    if f5totalline != v:
-                                                        print(
-                                                            'BIG PROBLEM, F5 GAME TOTALS DO NOT MATCH')
-                                                elif k == 'oddsAmerican':
-                                                    f5underodds = v
-                                    # ADD TO DATABASE
-                                    cur.execute("""
-                                        UPDATE game_odds
-                                        SET f5_point_total = (%s),
-                                            f5_over_odds = (%s),
-                                            f5_under_odds = (%s)
-                                        WHERE game_id = (%s)
-                                        """, (f5totalline, f5overodds, f5underodds, someID,))
-                                    conn.commit()
+                                tempF5Tuple = (gameID, awayF5MLodds, homeF5MLodds, awayF5RN, awayF5RNodds, homeF5RN, homeF5RNodds, f5TotalNum, f5OverOdds, f5UnderOdds),
+                                oddsF5Tuple += tempF5Tuple
+                                numGames += 1
 
-                                elif betType == 'Moneyline 1st 5 Innings':
-                                    # SEPARATE THE DATA BY AWAY AND HOME
-                                    for i, thing in enumerate(subLines):
-                                        # AWAY MONEYLINE DATA
-                                        if i == 0:
-                                            for k, v in thing.items():
-                                                if k == 'oddsAmerican':
-                                                    awayf5ML = v
-                                        # HOME MONEYLINE DATA
-                                        else:
-                                            for k, v in thing.items():
-                                                if k == 'oddsAmerican':
-                                                    homef5ML = v
-                                    # ADD TO DATABASE
-                                    cur.execute("""
-                                        UPDATE game_odds
-                                        SET away_f5_odds = (%s),
-                                            home_f5_odds = (%s)
-                                        WHERE game_id = (%s)
-                                        """, (awayf5ML, homef5ML, someID,))
-                                    conn.commit()
+                            else:
+                                print(f'{gameID} is currently live and can not be added to the database.\n')
+                                liveGames += 1
 
-                                elif betType != 'None':
-                                    nonStd += 1
+    totalGames = numGames + liveGames
 
-                            # IF UNKNOWN ERROR OCCURS, PRINT RESULTING ERROR
-                            except (Exception, psycopg2.DatabaseError) as error:
-                                print(
-                                    f'IN F5 ODDS FUNC THE FUCKING ERROR IS: {error}')
-                            # WHEN FINISHED, CLOSE PSQL CONNECTION AND RETURN DICT CONTAINING TOMORROWS GAMES DATA
-                            finally:
-                                if conn is not None:
-                                    conn.close()
+    # CONNECT TO THE POSTGRESQL SERVER
+    conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+    # CREATE A CURSOR
+    cur = conn.cursor()
 
-                            # USE THE FOLLOWING BLOCK OF CODE TO PRINT
-                            # if betType == 'Run Line 1st 5 Innings':
-                            #     for i, thing in enumerate(subLines):
-                            #         if i == 0:
-                            #             for k,v in thing.items():
-                            #                 if k == 'line':
-                            #                     awayf5RLline = v
-                            #                 elif k == 'oddsAmerican':
-                            #                     awayf5RLodds = v
-                            #         else:
-                            #             for k,v in thing.items():
-                            #                 if k == 'line':
-                            #                     homef5RLline = v
-                            #                 elif k == 'oddsAmerican':
-                            #                     homef5RLodds = v
-                            #     print(f'Away RL: {awayf5RLline} @ {awayf5RLodds}\nHome RL: {homef5RLline} @ {homef5RLodds}')
+    udpateManySQL = """
+    UPDATE odds
+    SET 
+        f5_moneyline_away = %s,
+        f5_moneyline_home = %s,
+        f5_spread_away = %s,
+        f5_spread_away_odds = %s,
+        f5_spread_home = %s,
+        f5_spread_home_odds = %s,
+        f5_over_under = %s,
+        f5_over_odds = %s,
+        f5_under_odds = %s
+    WHERE odds_id = %s;
+    """
 
-                            # elif betType == 'Total 1st 5 Innings':
-                            #     # SEPARATE THE DATA BY OVER AND UNDER
-                            #     for i, thing in enumerate(subLines):
-                            #         # FIRST ITERATION -- OVER DATA
-                            #         if i == 0:
-                            #             for k,v in thing.items():
-                            #                 if k == 'line':
-                            #                     f5totalline = v
-                            #                 elif k == 'oddsAmerican':
-                            #                     f5overodds = v
-                            #         # SECOND ITERATION -- UNDER DATA
-                            #         else:
-                            #             for k,v in thing.items():
-                            #                 if k == 'line':
-                            #                     if f5totalline != v:
-                            #                         print('BIG PROBLEM, F5 GAME TOTALS DO NOT MATCH')
-                            #                 elif k == 'oddsAmerican':
-                            #                     f5underodds = v
-                            #     print(f'F5 TOTAL AT: {f5totalline}\nOver @ {f5overodds} | Under @ {f5underodds}')
+    try:
+        update_tuples = [
+            (
+                item[1],  # f5_moneyline_away
+                item[2],  # f5_moneyline_home
+                item[3],  # f5_spread_away
+                item[4],  # f5_spread_away_odds
+                item[5],  # f5_spread_home
+                item[6],  # f5_spread_home_odds
+                item[7],  # f5_over_under
+                item[8],  # f5_over_odds
+                item[9],  # f5_under_odds
+                item[0],  # odds_id
+            )
+            for item in oddsF5Tuple
+        ]
 
-                            # elif betType == 'Moneyline 1st 5 Innings':
-                            #     # SEPARATE THE DATA BY AWAY AND HOME
-                            #     for i, thing in enumerate(subLines):
-                            #         # AWAY MONEYLINE DATA
-                            #         if i == 0:
-                            #             for k,v in thing.items():
-                            #                 if k == 'oddsAmerican':
-                            #                     awayf5ML = v
-                            #         # HOME MONEYLINE DATA
-                            #         else:
-                            #             for k,v in thing.items():
-                            #                 if k == 'oddsAmerican':
-                            #                     homef5ML = v
-                            #     print(f'Away F5 ML @ {awayf5ML}\nHome F5 ML @ {homef5ML}')
+        # Executing the SQL statement with the data
+        execute_batch(cur, udpateManySQL, update_tuples)
+        conn.commit()
 
-                            # elif betType != 'None':
-                            #     nonStd+=1
-
-
-# * NOT USED CURRENTLY
-def get_F5_tt_lines():
-    # USED FOR F5 TEAM TOTAL LINES
-    url = 'https://sportsbook-us-co.draftkings.com//sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/12859?format=json'
-    response2 = rq.request("GET", url).json()
-    f5_tt_event_groupings = response2.get('eventGroup').get('offerCategories')
-
-    # FOR F5 TEAM TOTALS
-    for event in f5_tt_event_groupings:
-        group = str(event.get('name'))
-        if group == "Innings":
-            subGroup = event.get('offerSubcategoryDescriptors')
-            for subEvent in subGroup:
-                games = str(subEvent.get('name'))
-                if games == "Team Total Runs - 1st X Innings":
-                    subGames = subEvent.get('offerSubcategory').get('offers')
-                    # NUMEROUS NESTED ARRAY WITH ALL MLB GAMES IN THE DAY
-                    for lines in subGames:
-                        counter = 0
-                        # AN ARRAY CONTAINING 2 DICTIONARIES (OVER || UNDER)
-                        for gameLines in lines:
-                            F5ttLine, F5ttOverOdds, F5ttUnderOdds = '', '', ''
-                            someID = str(gameLines.get('eventId'))
-
-                            if str(gameLines.get('isOpen')) == 'true':
-                                print(
-                                    f'GAME ID: {someID} IS CURRENTLY LIVE! [F5 TEAM TOTAL]')
-
-                            subLines = gameLines.get('outcomes')
-
-                            # CONNECT TO THE POSTGRESQL SERVER
-                            conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
-                            # CREATE A CURSOR
-                            cur = conn.cursor()
-
-                            try:
-                                # SPLIT UP THE DICTIONARIES BETWEEN OVER AND UNDERS
-                                for i, thing in enumerate(subLines):
-                                    # FIRST ITERATION -- OVERS
-                                    if i == 0:
-                                        for k, v in thing.items():
-                                            if k == 'line':
-                                                F5ttLine = v
-                                            elif k == 'oddsAmerican':
-                                                F5ttOverOdds = v
-                                    # SECOND ITERATION -- UNDERS
-                                    else:
-                                        for k, v in thing.items():
-                                            if k == 'line':
-                                                if F5ttLine != v:
-                                                    print(
-                                                        'BIG PROBLEM! F5 TEAM TOTAL LINE NOT THE SAME')
-                                            elif k == 'oddsAmerican':
-                                                F5ttUnderOdds = v
-
-                                # IF ODD ITERATIONS, UPDATE DATABASE FOR AWAY DATA
-                                if counter % 2 == 0:
-                                    cur.execute("""
-                                        UPDATE game_odds
-                                        SET away_f5_tt_total = (%s),
-                                            away_f5_tt_under_odds = (%s),
-                                            away_f5_tt_over_odds = (%s)
-                                        WHERE game_id = (%s)
-                                        """, (F5ttLine, F5ttUnderOdds, F5ttOverOdds, someID,))
-                                    conn.commit()
-
-                                # IF EVEN ITERATIONS, UPDATE DATABASE FOR HOME DATA
-                                else:
-                                    cur.execute("""
-                                        UPDATE game_odds
-                                        SET home_f5_tt_total = (%s),
-                                            home_f5_tt_under_odds = (%s),
-                                            home_f5_tt_over_odds = (%s)
-                                        WHERE game_id = (%s)
-                                        """, (F5ttLine, F5ttUnderOdds, F5ttOverOdds, someID,))
-                                    conn.commit()
-                                # INCREMENT THE COUNTER FOR PROPER LOOPING
-                                counter += 1
-
-                            # IF UNKNOWN ERROR OCCURS, PRINT RESULTING ERROR
-                            except (Exception, psycopg2.DatabaseError) as error:
-                                print(
-                                    f'IN F5 TT FUNCTION THE FUCKING ERROR IS: {error}')
-                            # WHEN FINISHED, CLOSE PSQL CONNECTION AND RETURN DICT CONTAINING TOMORROWS GAMES DATA
-                            finally:
-                                if conn is not None:
-                                    conn.close()
-
-                            # USE THE FOLLOWING BLOCK OF CODE TO PRINT
-                            # SPLIT UP THE DICTIONARIES BETWEEN OVER AND UNDERS
-                            # for i, thing in enumerate(subLines):
-                            #     # FIRST ITERATION -- OVERS
-                            #     if i==0:
-                            #         for k,v in thing.items():
-                            #             if k == 'line':
-                            #                 F5ttLine = v
-                            #             elif k == 'oddsAmerican':
-                            #                 F5ttOverOdds = v
-                            #     # SECOND ITERATION -- UNDERS
-                            #     else:
-                            #         for k,v in thing.items():
-                            #             if k == 'line':
-                            #                 if F5ttLine != v:
-                            #                     print('BIG PROBLEM! F5 TEAM TOTAL LINE NOT THE SAME')
-                            #             elif k == 'oddsAmerican':
-                            #                 F5ttUnderOdds = v
-
-                            # # IF ODD ITERATIONS, UPDATE DATABASE FOR AWAY DATA
-                            # if counter % 2 == 0:
-                            #     print(f'Away Team Total: {F5ttLine}\nOver @ {F5ttOverOdds} | Under @ {F5ttUnderOdds}')
-
-                            # # IF EVEN ITERATIONS, UPDATE DATABASE FOR HOME DATA
-                            # else:
-                            #     print(f'Home Team Total: {F5ttLine}\nOver @ {F5ttOverOdds} | Under @ {F5ttUnderOdds}')
-
-                            # # INCREMENT THE COUNTER FOR PROPER LOOPING
-                            # counter+=1
+    except (Exception, psycopg2.Error) as error:
+        print(f'ERROR IN getF5Odds FUNCTION:\n{error}')
+        conn.rollback()
+    finally:
+        if conn is not None:
+            cur.close()
+            conn.close()
+            print(f'[F5 LINES]\nLive Games on DK: {liveGames} | Future Games on DK: {numGames} | Total Games on DK: {totalGames}\nUpdated odds database with {numGames} games (f5 game lines) in getF5Odds function\n')
 
 
 # FUNCTION: FINDS DATA FOR PREVIOUS MLB GAMES, INSERTS INTO games TABLE
@@ -1215,7 +1170,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'{gameCounter} GAMES SCRAPED AND ADDED TO DATABASE')
+            print(f'{gameCounter} PAST GAMES SCRAPED AND ADDED TO DATABASE')
             return gameIDs
 
 
@@ -1226,48 +1181,49 @@ def searchFutureGame():
     url = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate=' + today + '&endDate=' + tomorrow
     fromZone = tz.gettz('UTC')
     numGames, matchingNumGames, bookmakerID, idsTuple = 0, 0, 'draftkings', ()
-
-    response = rq.request("GET", url).json()
-    allGames = response.get('dates')[0].get('games')
-
     # -- Calls helper function to get DK game ids
     dkGameDict = getDKGameIDS()
 
-    # ITERATE THROUGH ALL GAMES (FROM MLB)
-    for game in allGames:
-        if game.get('gamePk') != None and game.get('link') != None:
-            # IF A GIVEN GAME IS SCHEDULED
-            if game.get('status').get('statusCode') == 'S':
-                numGames += 1
+    response = rq.request("GET", url).json()
 
-                # GET DATA FROM THE MLB TO BE INSERTED INTO THE 'games' DATABASE
-                mlbGameID = int(game.get('gamePk'))
-                awayTeamID = int(game.get('teams').get('away').get('team').get('id'))
-                homeTeamID = int(game.get('teams').get('home').get('team').get('id'))
+    # allGames = response.get('dates')[0].get('games')
+    gameDates = response.get('dates')
+    for date in gameDates:
+        allGames = date.get('games')
+        # ITERATE THROUGH ALL GAMES (FROM MLB)
+        for game in allGames:
+            if game.get('gamePk') != None and game.get('link') != None:
+                # IF A GIVEN GAME IS SCHEDULED
+                if game.get('status').get('statusCode') == 'S':
+                    numGames += 1
+                    # GET DATA FROM THE MLB TO BE INSERTED INTO THE 'games' DATABASE
+                    mlbGameID = int(game.get('gamePk'))
+                    awayTeamID = int(game.get('teams').get('away').get('team').get('id'))
+                    homeTeamID = int(game.get('teams').get('home').get('team').get('id'))
 
-                # THE FOLLOWING USED FOR FORMATTING GAMETIME TIMESTAMP CORRECTLY FOR DATABASE (UTC)
-                scheduledGameTimeUTC = str(game.get('gameDate'))
-                scheduledGameTimeUTC = str(scheduledGameTimeUTC).replace('Z', '').replace('T', ' ')
-                scheduledGameTimeUTC = dt.strptime(scheduledGameTimeUTC, '%Y-%m-%d %H:%M:%S')
-                scheduledGameTimeUTC = scheduledGameTimeUTC.replace(tzinfo=fromZone)
+                    # THE FOLLOWING USED FOR FORMATTING GAMETIME TIMESTAMP CORRECTLY FOR DATABASE (UTC)
+                    scheduledGameTimeUTC = str(game.get('gameDate'))
+                    scheduledGameTimeUTC = str(scheduledGameTimeUTC).replace('Z', '').replace('T', ' ')
+                    scheduledGameTimeUTC = dt.strptime(scheduledGameTimeUTC, '%Y-%m-%d %H:%M:%S')
+                    scheduledGameTimeUTC = scheduledGameTimeUTC.replace(tzinfo=fromZone)
 
-                # LOOP THROUGH DK DICTIONARY CONTAINING TEAMS AND DATE FOR A GIVEN GAME
-                for dkGameID, dkGameVals in dkGameDict.items():
-                    DK_ID_dict = []
-                    for v in dkGameDict[dkGameID].values():
-                        # APPEND DICT VALUES INTO SEPARATE LIST
-                        DK_ID_dict.append(v)
+                    # LOOP THROUGH DK DICTIONARY CONTAINING TEAMS AND DATE FOR A GIVEN GAME
+                    for dkGameID, dkGameVals in dkGameDict.items():
+                        DK_ID_dict = []
+                        for v in dkGameDict[dkGameID].values():
+                            # APPEND DICT VALUES INTO SEPARATE LIST
+                            DK_ID_dict.append(v)
 
-                    # ENSURE THAT THE AWAY AND HOME TEAMS MATCH
-                    if DK_ID_dict[0] is awayTeamID and DK_ID_dict[1] is homeTeamID:
-                        # ENSURE THAT THE SCHEDULED DATE MATCHES
-                        if scheduledGameTimeUTC.date() == DK_ID_dict[2].date():
-                            matchingNumGames += 1
-                            # print(f'{DK_ID_dict[0]} vs {DK_ID_dict[1]}\n{scheduledGameTimeUTC.date()} vs {DK_ID_dict[2].date()}\nDK ID: {dkGameID}\nMLB ID: {mlbGameID}\n')
-                            tempTuple = (dkGameID, mlbGameID, bookmakerID),
-                            idsTuple += tempTuple
+                        # ENSURE THAT THE AWAY AND HOME TEAMS MATCH
+                        if DK_ID_dict[0] is awayTeamID and DK_ID_dict[1] is homeTeamID:
+                            # ENSURE THAT THE SCHEDULED DATE MATCHES
+                            if scheduledGameTimeUTC.date() == DK_ID_dict[2].date():
+                                matchingNumGames += 1
+                                tempTuple = (dkGameID, mlbGameID, bookmakerID),
+                                idsTuple += tempTuple
+                                # print(f'{DK_ID_dict[0]} vs {DK_ID_dict[1]}\n{scheduledGameTimeUTC.date()} vs {DK_ID_dict[2].date()}\nDK ID: {dkGameID}\nMLB ID: {mlbGameID}\n')
 
-    print(f'numGames: {numGames}\nmatchingGameCounter: {matchingNumGames}\n')
+    print(f'[searchFutureGames()]\nnumGames: {numGames}\nmatchingGameCounter: {matchingNumGames}\n')
 
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
@@ -1324,11 +1280,8 @@ def getDKGameIDS():
         else:
             continue
         slateDict[oddsID_DK] = gameDict
-    print(f'\nThere are {numGames} games not currently in progress found on DraftKings website\n')
+    print(f'[getDKGameIDS() function]\nThere are {numGames} upcoming games found on DraftKings website\n')
     return slateDict
-
-
-#! -----END OF PRIMARY FUNCTIONS -----
 
 
 def main():
@@ -1365,7 +1318,7 @@ def main():
                 searchPastGames(startingD, endingD)
 
     main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
-    main_menu_items = ["Search for Previous Games", "Search for Future Games", "Quit"]
+    main_menu_items = ["Run everything at once", "Search for Previous Games", "Search for Future Games", "F5 Odds Test Function", "Quit"]
     main_menu_exit = False
 
     main_menu = TerminalMenu(
@@ -1377,15 +1330,30 @@ def main():
     while not main_menu_exit:
         main_sel = main_menu.show()
         if main_sel == 0:
-            yesterdayMenu()
+            searchPastGames(yestDateString, rnDateString)
+            searchFutureGame()
+            tempDict = getDKGameIDS()
+            getGameOdds(tempDict)
+            getF5Odds(tempDict)
+            main_menu_exit = True
 
         elif main_sel == 1:
+            yesterdayMenu()
+
+        elif main_sel == 2:
             searchFutureGame()
 
             tempDict = getDKGameIDS()
             getGameOdds(tempDict)
 
-        elif main_sel == 2 or main_sel == None:
+        elif main_sel == 3:
+            searchFutureGame()
+
+            tempDict = getDKGameIDS()
+            getF5Odds(tempDict)
+            main_menu_exit = True
+
+        elif main_sel == 4 or main_sel == None:
             main_menu_exit = True
             print("Quit Selected")
 

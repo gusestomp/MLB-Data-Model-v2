@@ -15,9 +15,6 @@ const dbConfig = {
   password: "tito",
   port: 5432,
 };
-// const currentLocalDate = new Date();
-// console.log(currentLocalDate.getTimezoneOffset());
-// console.log(Intl.DateTimeFormat().resolvedOptions().timeZone);
 
 // Route handler to fetch rows where scheduled_date matches today's date
 app.get("/api/mlbdata", async (req, res) => {

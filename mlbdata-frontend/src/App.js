@@ -1,34 +1,14 @@
 import React from "react";
+import { BrowserRouter } from "react-router-dom";
 import "./App.css";
-import MLBData from "./mlbData";
+import NavBar from "./components/Navbar";
 
-function App() {
+const App = () => {
   return (
-    <div className="App">
-      <header>
-        <div class="container-nav">
-          <img src={require("./mlb_logo.png")} alt="My Retarded Logo" />
-          <nav>
-            <ul>
-              <li>
-                <a href="#">Search Games</a>
-              </li>
-              <li>
-                <a href="#">Player Stats</a>
-              </li>
-              <li>
-                <a href="#">Team Stats</a>
-              </li>
-              <li>
-                <a href="#">Extra</a>
-              </li>
-            </ul>
-          </nav>
-        </div>
-      </header>
-      <MLBData />
-    </div>
+    <BrowserRouter>
+      <NavBar />
+    </BrowserRouter>
   );
-}
+};
 
 export default App;
