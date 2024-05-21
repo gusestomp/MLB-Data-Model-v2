@@ -1,5 +1,6 @@
+from config import db_config
 import pprint as pp
-from datetime import datetime as dt
+from datetime import datetime as dt, timedelta
 import requests as rq
 import httpx
 # USED FOR INSERTING INTO POSTGRES DATABASE
@@ -8,17 +9,19 @@ from psycopg2 import Error
 from psycopg2.extras import execute_values, execute_batch
 from psycopg2.extensions import AsIs
 # USED FOR CONVERTING TIME FROM UTC -> LOCAL
-from datetime import timedelta
-from dateutil import tz
+from dateutil import tz, parser
 from decimal import Decimal
 from simple_term_menu import TerminalMenu
 from math import inf
+import schedule
+import time
+
 
 headers = {
     'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15'
 }
 
-""" 
+"""
 - Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
 - Full Game Lines - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
 - First 5 Innings - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
@@ -34,7 +37,7 @@ def getClosestF5TotalRunsLine(over, under):
         over (dict): A dictionary where the keys are the total run lines and the values are the corresponding over odds.
         under (dict): A dictionary where the keys are the total run lines and the values are the corresponding under odds.
 
-    Returns: 
+    Returns:
         tuple: A tuple containing two dictionaries:
             1. closest_over: A dictionary containing the closest over odds, where the keys are the total run lines and the values are the corresponding over odds.
             2. closest_under: A dictionary containing the closest under odds, where the keys are the total run lines and the values are the corresponding under odds.
@@ -73,7 +76,7 @@ def getClosestF5RunlineLine(away, home):
         away (dict): A dictionary where the keys are the runline values and the values are the corresponding away odds.
         home (dict): A dictionary where the keys are the runline values and the values are the corresponding home odds.
 
-    Returns: 
+    Returns:
     tuple: A tuple containing two tuples:
         1. The first tuple contains the away runline value and the corresponding away odds that are closest to -110.
         2. The second tuple contains the home runline value and the corresponding home odds that are closest to -110.
@@ -377,7 +380,7 @@ def getGameInfo(gameURLAPI):
     Returns: tuple: A tuple containing attendance (int), is_doubleheader (bool), weatherConditions (str), and weatherTemperature (int)
     """
 
-    useThisURL = 'https://statsapi.mlb.com' + gameURLAPI
+    useThisURL = f'https://statsapi.mlb.com{gameURLAPI}'
 
     response = rq.request("GET", useThisURL).json()
 
@@ -402,7 +405,7 @@ def getGameBoxScore(gameURLAPI):
     Returns: None
 
     """
-    useThisURL = 'https://statsapi.mlb.com' + gameURLAPI
+    useThisURL = f'https://statsapi.mlb.com{gameURLAPI}'
     response = rq.request("GET", useThisURL).json()
     tempGameID = response.get('gameData').get('game').get('pk')
     gameID = int(tempGameID)
@@ -484,8 +487,7 @@ def getGameOdds(gameDict):
                     for lines in subGames:
                         # CREATE ALL NECESSARY VARIABLES FOR PROPER DATABASE INSERTION
                         awayName, homeName, awayML, homeML, awayRL, homeRL, awayRLodds, homeRLodds, totalNum, overOdds, underOdds = '', '', '', '', '', '', '', '', '', '', ''
-                        dkID = lines[0].get('eventId')
-                        dkID = int(dkID)
+                        dkID = int(lines[0].get('eventId'))
 
                         # -- IF CURRENT GAME IS NOT LIVE
                         if dkID in nonLiveGames:
@@ -549,11 +551,15 @@ def getGameOdds(gameDict):
                                             for k, v in thing.items():
                                                 if k == 'oddsAmerican':
                                                     awayML = v
+                                                elif k == 'label':
+                                                    awayName = v
                                         # -- HOME MONEYLINE DATA
                                         else:
                                             for k, v in thing.items():
                                                 if k == 'oddsAmerican':
                                                     homeML = v
+                                                elif k == 'label':
+                                                    homeName = v
 
                                 # -- SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
                                 elif betType == 'None':
@@ -562,13 +568,20 @@ def getGameOdds(gameDict):
                                 else:
                                     print('wtf happened here in getGameOdds function!')
 
+                            # Make sure that away and home team names have been set
                             if len(awayName) != 0 or len(homeName) != 0:
+                                if awayRL == "" or homeRL == "":
+                                    awayRL, awayRLodds, homeRL, homeRLodds = None, None, None, None
+
+                                if totalNum == "":
+                                    totalNum, overOdds, underOdds = None, None, None
+
                                 # print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
                                 numGames += 1
                                 tempTuple = (dkID, homeML, awayML, homeRL, homeRLodds, awayRL, awayRLodds, totalNum, overOdds, underOdds),
                                 oddsTuple += tempTuple
 
-                        # -- IF CURRENT GAME IS LIVE (not necessarily needed)
+                        # -- IF CURRENT GAME IS LIVE (used for testing)
                         elif dkID not in nonLiveGames:
                             # -- ITERATE THROUGH EACH LISTED GAME'S SUB-ATTRIBUTES (RUNLINES, MONEYLINES, TOTALS)
                             for gameLines in lines:
@@ -651,16 +664,14 @@ def getGameOdds(gameDict):
                         else:
                             print('SOS SOS SOS')
 
-    totGames = numGames + liveGames
-
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+    conn = psycopg2.connect(**db_config)
     # CREATE A CURSOR
     cur = conn.cursor()
 
     udpateManySQL = """
     UPDATE odds
-    SET 
+    SET
         moneyline_home = %s,
         moneyline_away = %s,
         spread_home = %s,
@@ -694,17 +705,17 @@ def getGameOdds(gameDict):
         conn.commit()
 
     except (Exception, psycopg2.Error) as error:
-        print(f'Oops! Error adding in getGameOdds function:\n{error}')
+        print(f'\nOops! Error adding in getGameOdds function:\n{error}')
         conn.rollback()
     finally:
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[getGameOdds(gameDict)]: {numGames} game\'s odds added to odds table.\n')
+            print(f'[getGameOdds]: Updated {numGames} full game odds in odds table')
 
 
 def getF5Odds(gameDict):
-    """ Summary: 
+    """ Summary:
     A function that scrapes and updates the database with f5 moneylines, run line, and totals
 
     Parameters: gameDict (dict): A dictionary containing the game IDs and their corresponding URLs.
@@ -842,7 +853,7 @@ def getF5Odds(gameDict):
 
     udpateManySQL = """
     UPDATE odds
-    SET 
+    SET
         f5_moneyline_away = %s,
         f5_moneyline_home = %s,
         f5_spread_away = %s,
@@ -895,26 +906,23 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
     Returns:
         list: A list of gameIDs for the past games found.
     """
-
-    url1 = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate='
-    url2 = '&endDate='
     yesterdayDate = dt.today() - timedelta(days=1)
     yesterdayDate = yesterdayDate.strftime('%Y-%m-%d')
 
     # NO FUNCTION PARAMETERS GIVEN -- CHECK YESTERDAY'S GAMES
     if searchFromDate is None and searchToDate is None:
-        url = url1+yesterdayDate+url2+yesterdayDate
+        url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={yesterdayDate}&endDate={yesterdayDate}'
 
     # 1 FUNCTION PARAMETER GIVEN -- CHECK THE GIVEN DATE'S GAMES
     elif searchFromDate is not None and searchToDate is None:
         searchDate = dt.strptime(searchFromDate, '%Y-%m-%d').strftime('%Y-%m-%d')
-        url = url1+searchDate+url2+searchDate
+        url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={searchDate}&endDate={searchDate}'
 
     # 2 FUNCTION PARAMETERS GIVEN -- CHECK ALL GAMES BETWEEN THE TWO DATES (INCLUSIVE)
     else:
         searchFrom = dt.strptime(searchFromDate, '%Y-%m-%d').strftime('%Y-%m-%d')
         searchTo = dt.strptime(searchToDate, '%Y-%m-%d').strftime('%Y-%m-%d')
-        url = url1+searchFrom+url2+searchTo
+        url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={searchFrom}&endDate={searchTo}'
 
     response = rq.request("GET", url).json()
     data = response.get('dates')
@@ -989,8 +997,8 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         INSERT INTO games
         (game_id, season_id, home_team_id, away_team_id, scheduled_date, actual_date, is_doubleheader, venue, attendance, weather, temperature_f, away_runs_scored, home_runs_scored)
         VALUES (%s, %s, %s,  %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT (game_id) DO UPDATE SET 
-        game_id = EXCLUDED.game_id, season_id = EXCLUDED.season_id, home_team_id = EXCLUDED.home_team_id, away_team_id = EXCLUDED.away_team_id, scheduled_date = EXCLUDED.scheduled_date, actual_date = EXCLUDED.actual_date, is_doubleheader = EXCLUDED.is_doubleheader, venue = EXCLUDED.venue, attendance = EXCLUDED.attendance, weather = EXCLUDED.weather, temperature_f = EXCLUDED.temperature_f, away_runs_scored = EXCLUDED.away_runs_scored, home_runs_scored = EXCLUDED.home_runs_scored 
+        ON CONFLICT (game_id) DO UPDATE SET
+        game_id = EXCLUDED.game_id, season_id = EXCLUDED.season_id, home_team_id = EXCLUDED.home_team_id, away_team_id = EXCLUDED.away_team_id, scheduled_date = EXCLUDED.scheduled_date, actual_date = EXCLUDED.actual_date, is_doubleheader = EXCLUDED.is_doubleheader, venue = EXCLUDED.venue, attendance = EXCLUDED.attendance, weather = EXCLUDED.weather, temperature_f = EXCLUDED.temperature_f, away_runs_scored = EXCLUDED.away_runs_scored, home_runs_scored = EXCLUDED.home_runs_scored
         """
     try:
         # Executing the SQL statement with the data
@@ -1017,7 +1025,7 @@ def searchFutureGame():
     """
     today, tomorrow = dt.today(), dt.today() + timedelta(days=1)
     today, tomorrow = today.strftime('%Y-%m-%d'), tomorrow.strftime('%Y-%m-%d')
-    url = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate=' + today + '&endDate=' + tomorrow
+    url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={today}&endDate={tomorrow}'
     fromZone = tz.gettz('UTC')
     dupeGames, numGames, matchingNumGames, bookmakerID, idsTuple = 0, 0, 0, 'draftkings', ()
     # -- Calls helper function to get DK game ids
@@ -1133,76 +1141,66 @@ def getDKGameIDS():
     return slateDict
 
 
+def fetch_game_schedule():
+    today, tomorrow = dt.today(), dt.today() + timedelta(days=1)
+    today, tomorrow = today.strftime('%Y-%m-%d'), tomorrow.strftime('%Y-%m-%d')
+    url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={today}&endDate={tomorrow}'
+    response = rq.get(url)
+    response.raise_for_status()  # Ensure we notice bad responses
+    return response.json()
+
+
+def getGameTimes(schedule_data):
+    game_times = []
+    for date_info in schedule_data['dates']:
+        for game in date_info['games']:
+            game_time_str = game['gameDate']
+            game_time = parser.parse(game_time_str)
+            game_times.append(game_time)
+    return game_times
+
+
+def schedule_updates(game_times):
+    # Clear previously set jobs
+    schedule.clear()
+
+    # Your local timezone (adjust as necessary)
+    local_tz = tz.tzlocal("US/Denver")
+
+    for game_time in game_times:
+        # Convert game time to local timezone
+        local_game_time = game_time.astimezone(local_tz)
+        # Schedule the update at the start of each hour of game times
+        schedule_time = local_game_time.replace(minute=0, second=0, microsecond=0)
+        schedule.every().day.at(schedule_time.strftime("%H:%M")).do(updateDatabase)
+        print(f"Scheduled update at {schedule_time.strftime('%Y-%m-%d %H:%M')}")
+
+
+def updateDatabase():
+    searchFutureGame()
+    tempDict = getDKGameIDS()
+    getGameOdds(tempDict)
+    getF5Odds(tempDict)
+
+
 def main():
-    rightNow = dt.today()
-    rnYR, rnM, rnD, yestD = str(rightNow.year), str(rightNow.month), str(rightNow.day), str(rightNow.day-1)
-    if len(rnM) == 1:
-        rnM = '0'+rnM
-    if len(rnD) == 1:
-        rnD = '0'+rnD
-        yestD = '0'+yestD
+    while True:
+        # Fetch new schedule every day at midnight
+        now = dt.now()
+        if now.hour == 0 and now.minute == 0:
+            schedule_data = fetch_game_schedule()
+            if schedule_data:
+                game_times = getGameTimes(schedule_data)
+                schedule_updates(game_times)
+        elif now.hour == 4 and now.minute == 0:
+            yesterday = dt.today() - timedelta(days=1)
+            yesterday = yesterday.strftime('%Y-%m-%d')
+            searchPastGames(yesterday)
 
-    rnDateString = rnYR+'-'+rnM+'-'+rnD
-    yestDateString = rnYR+'-'+rnM+'-'+yestD
-    # print(f'DATE STRING IN MAIN FUNCTION: {rnDateString}')
-
-    def yesterdayMenu():
-        submenu1_options = ["Search today's games", "Search yesterday's games", "Search a specific day's games", "Search a date range", "Back"]
-        submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Check past games Menu")
-        while True:
-            submenu1_choice = submenu1_terminal_menu.show()
-            if submenu1_choice == len(submenu1_options) - 1:
-                break
-            elif submenu1_choice == 0:
-                searchPastGames(rnDateString)
-            elif submenu1_choice == 1:
-                searchPastGames(yestDateString)
-            elif submenu1_choice == 2:
-                searchD = startingD = input('Enter your search date [YYYY-MM-DD]')
-                searchPastGames(searchD)
-            elif submenu1_choice == 3:
-                print(f"You have selected {submenu1_options[submenu1_choice]}")
-                startingD = input('Enter the starting date for your search [YYYY-MM-DD]')
-                endingD = input('Enter the ending date for your search [YYYY-MM-DD]')
-                searchPastGames(startingD, endingD)
-
-    main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
-    main_menu_items = ["Run everything at once", "Search for Previous Games", "Search for Future Games", "F5 Odds Test Function", "Quit"]
-    main_menu_exit = False
-
-    main_menu = TerminalMenu(
-        menu_entries=main_menu_items,
-        title=main_menu_title,
-        clear_screen=False,
-    )
-
-    while not main_menu_exit:
-        main_sel = main_menu.show()
-        if main_sel == 0:
-            searchPastGames(yestDateString, rnDateString)
-            searchFutureGame()
-            tempDict = getDKGameIDS()
-            getGameOdds(tempDict)
-            getF5Odds(tempDict)
-            main_menu_exit = True
-
-        elif main_sel == 1:
-            yesterdayMenu()
-
-        elif main_sel == 2:
-            searchFutureGame()
-            tempDict = getDKGameIDS()
-            getGameOdds(tempDict)
-
-        elif main_sel == 3:
-            searchFutureGame()
-            tempDict = getDKGameIDS()
-            getF5Odds(tempDict)
-            main_menu_exit = True
-
-        elif main_sel == 4 or main_sel == None:
-            main_menu_exit = True
-            print("Quit Selected")
+        # Run pending scheduled tasks
+        schedule.run_pending()
+        # Checks every 60 minutes (1 hour)
+        time.sleep(60)
 
 
 if __name__ == '__main__':
