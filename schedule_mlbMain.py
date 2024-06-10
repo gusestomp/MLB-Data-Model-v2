@@ -1,4 +1,6 @@
-from config import db_config
+# schedule_mlbMain.py
+
+from db_config import db_config
 import pprint as pp
 from datetime import datetime as dt, timedelta
 import requests as rq
@@ -13,19 +15,16 @@ from dateutil import tz, parser
 from decimal import Decimal
 from simple_term_menu import TerminalMenu
 from math import inf
+# USED FOR AUTOMATIC SCHEDULING
 import schedule
 import time
 
 
-headers = {
-    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15'
-}
-
-"""
-- Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
-- Full Game Lines - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
-- First 5 Innings - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
-- X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/12859?format=json
+""" Draftking API Links
+    - Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
+    - Full Game Lines - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
+    - First 5 Innings - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
+    - X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/12859?format=json
 """
 
 
@@ -430,7 +429,7 @@ def getGameBoxScore(gameURLAPI):
         tempTuple = (gameID, innNum, awayScore, awayHits, awayErrors, awayLOB, homeScore, homeHits, homeErrors, homeLOB),
         bsTuple += tempTuple
 
-    conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+    conn = psycopg2.connect(**db_config)
     # CREATE A CURSOR
     cur = conn.cursor()
     sql = """
@@ -847,7 +846,7 @@ def getF5Odds(gameDict):
     totalGames = numGames + liveGames
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+    conn = psycopg2.connect(**db_config)
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -989,7 +988,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
                 gamesTuple += tempTuple
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+    conn = psycopg2.connect(**db_config)
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -1012,7 +1011,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[searchPastGames()]: Updated {gameCounter} games in games table')
+            # print(f'[searchPastGames]: Updated {gameCounter} finished games in games table')
             return gameIDs
 
 
@@ -1072,7 +1071,7 @@ def searchFutureGame():
     # print(f'[searchFutureGames()]\nnumGames: {numGames}\nmatchingGameCounter: {matchingNumGames}\n')
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(host="localhost", dbname="mlb", user="postgres", password="tito")
+    conn = psycopg2.connect(**db_config)
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -1093,7 +1092,7 @@ def searchFutureGame():
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[searchFutureGame()]: Matched {matchingNumGames} IDs together. {dupeGames} dupe games.')
+            # print(f'[searchFutureGame()]: Matched {matchingNumGames} IDs together. {dupeGames} dupe games.')
 
 
 def getDKGameIDS():
@@ -1151,6 +1150,15 @@ def fetch_game_schedule():
 
 
 def getGameTimes(schedule_data):
+    """
+    A function to extract the next day's game times from the schedule data.
+
+    Parameters:
+        schedule_data (dict): The schedule data containing information about the upcoming games.
+
+    Returns:
+        list: A list of datetime objects representing the next day's game times
+    """
     game_times = []
     for date_info in schedule_data['dates']:
         for game in date_info['games']:
@@ -1161,11 +1169,34 @@ def getGameTimes(schedule_data):
 
 
 def schedule_updates(game_times):
+    """
+    Schedules updates for a list of game times.
+
+    Args:
+        game_times (list): A list of datetime objects representing the game times.
+
+    Returns:
+        None
+
+    This function clears previously set jobs using the `schedule.clear()` method. It then sets the local timezone
+    to "US/Denver" using the `tz.tzlocal("US/Denver")` function. For each game time in the `game_times` list, it
+    converts the game time to the local timezone using the `astimezone(local_tz)` method. It then replaces the minute,
+    second, and microsecond components of the local game time with 0 using the `replace(minute=0, second=0, microsecond=0)`
+    method. Finally, it schedules an update at the start of each hour of the game times using the `schedule.every().day.at()`
+    method and the formatted schedule time. It prints the scheduled update time using the `strftime()` method.
+    """
     # Clear previously set jobs
     schedule.clear()
 
-    # Your local timezone (adjust as necessary)
+    #! Your local timezone (adjust as necessary for now)
     local_tz = tz.tzlocal("US/Denver")
+
+    # Schedule the daily past games search at 4 am
+    daily_search_time = time(4, 0)  # 4:00 AM
+    yesterday = dt.now(local_tz) - timedelta(days=1)
+    yesterday_date = yesterday.strftime('%Y-%m-%d')
+    schedule.every().day.at(daily_search_time.strftime("%H:%M")).do(searchPastGames, yesterday_date)
+    print(f"Scheduled daily past games search at {daily_search_time.strftime('%H:%M')} for {yesterday_date}")
 
     for game_time in game_times:
         # Convert game time to local timezone
@@ -1184,6 +1215,12 @@ def updateDatabase():
 
 
 def main():
+    schedule_data = fetch_game_schedule()
+    game_times = getGameTimes(schedule_data)
+    schedule_updates(game_times)
+
+    print("Scheduler started. Press Ctrl+C to exit.")
+
     while True:
         # Fetch new schedule every day at midnight
         now = dt.now()

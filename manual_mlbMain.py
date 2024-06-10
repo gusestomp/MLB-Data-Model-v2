@@ -1,4 +1,6 @@
-from config import db_config
+# manual_mlbMain.py
+
+from db_config import db_config
 import pprint as pp
 from datetime import datetime as dt, timedelta
 import requests as rq
@@ -9,7 +11,6 @@ from psycopg2 import Error
 from psycopg2.extras import execute_values, execute_batch
 from psycopg2.extensions import AsIs
 # USED FOR CONVERTING TIME FROM UTC -> LOCAL
-
 from dateutil import tz, parser
 from decimal import Decimal
 from simple_term_menu import TerminalMenu
@@ -319,82 +320,103 @@ def getSingleGamePlayerStats(gameURLAPI, theGameID, awayTeamName, homeTeamName):
     print('HOME BATTERS:', tempHomeBatters, '\n\n')
 
 
-#! NOT USED RIGHT NOW
-def getAllPlayersInfo(gameURLAPI):
-    baseURL = 'https://statsapi.mlb.com'
-    useThisURL = baseURL + gameURLAPI
+def returnListOfIDs(startDateString, endDateString=None):
+    if endDateString == None:
+        url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={startDateString}&endDate={startDateString}'
+    else:
+        url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={startDateString}&endDate={endDateString}'
 
-    response = rq.request("GET", useThisURL).json()
-    daPlayers = response.get('gameData').get('players')
+    response = rq.request("GET", url).json()
+    data = response.get('dates')
 
-    playerID, playerFN, playerLN, playerDOB, playerHeight, playerWeight, playerPOS, playerBatHand, playerThrowHand = '', '', '', '', '', '', '', '', ''
-    playerCounter = 0
-    # ITERATE THROUGH ALL OF THE PLAYERS IN A GIVEN GAME
-    for k, v in daPlayers.items():
-        playerCounter += 1
-        # ITERATE THROUGH A SPECIFIC PLAYER
-        for v1, v2 in v.items():
-            # GET GIVEN PLAYER ID NUMBER (ASSIGNED BY MLB)
-            if v1 == 'id':
-                playerID = v2
-            # GET GIVEN PLAYER FIRST NAME
-            elif v1 == 'firstName':
-                playerFN = v2
-            # GET GIVEN PLAYER LAST NAME
-            elif v1 == 'lastName':
-                playerLN = v2
-            # GET GIVEN PLAYER BIRTH DATE
-            elif v1 == 'birthDate':
-                tempPlayerDOB = v2
-                playerDOB = dt.strptime(tempPlayerDOB, "%Y-%m-%d")
-                playerDOB = playerDOB.date()
-            # GET GIVEN PLAYER HEIGHT
-            elif v1 == 'height':
-                playerHeight = v2
-                feet, inch = playerHeight.split(' ')
-                feet = feet.replace('\'', '')
-                inch = inch.replace('"', '')
-                playerHeight = (int(feet) * 12) + int(inch)
-            # GET GIVEN PLAYER WEIGHT (IN LBS)
-            elif v1 == 'weight':
-                playerWeight = v2
-            # GET GIVEN PLAYER PRIMARY POSITION
-            elif v1 == 'primaryPosition':
-                for a1, a2 in v2.items():
-                    if a1 == 'code':
-                        playerPOS = a2
-            # GET GIVEN PLAYER BATTING SIDE
-            elif v1 == 'batSide':
-                for a1, a2 in v2.items():
-                    if a1 == 'code':
-                        playerBatHand = a2
-            # GET GIVEN PLAYER THROWING HAND
-            elif v1 == 'pitchHand':
-                for a1, a2 in v2.items():
-                    if a1 == 'code':
-                        playerThrowHand = a2
+    gameIDList = []
+    for thing in data:
+        daGames = thing.get('games')
+        for i in daGames:
+            # IF A GIVEN GAME'S STATUS IS FINAL
+            if i.get('status').get('statusCode') == 'F':
+                gameID = int(i.get('gamePk'))
 
-    conn = psycopg2.connect(host="localhost", database="mlb", user="postgres", password="tito")
+                gameIDList.append(gameID)
+
+    print('The length of gameID list (returnListOfIDs) is:', len(gameIDList))
+    return gameIDList
+
+
+def getTeamGameRoster(startSearchDate, endSearchDate=None):
+    if endSearchDate == None:
+        # Call helper function that gets a list containing every (MLB) game ID for a given day
+        gameIDlist = returnListOfIDs(startSearchDate)
+    else:
+        gameIDlist = returnListOfIDs(startSearchDate, endSearchDate)
+
+    # print('[getTeamGameRoster] will search for:', len(gameIDlist), 'games on:', startSearchDate)
+
+    totalPlayerCount, numGames, allPlayerTuple = 0, 0, ()
+
+    # Loop through each game id in the list
+    for gID in gameIDlist:
+        gameURL = f'https://statsapi.mlb.com/api/v1.1/game/{gID}/feed/live'
+        response = rq.request("GET", gameURL).json()
+        data = response.get('gameData').get('players')
+        playerID, playerFN, playerLN, playerBatHand, playerThrowHand, playerDOB = '', '', '', '', '', ''
+        gamePlayerCount, playerTuple = 0, ()
+
+        # Loop through each (mlb) player in a given game [p_id: p_data]
+        for mlbID, playerInfoDict in data.items():
+            gamePlayerCount += 1
+            totalPlayerCount += 1
+            for k, v in playerInfoDict.items():
+                if k == 'id':
+                    playerID = v
+                elif k == 'firstName':
+                    playerFN = v
+                elif k == 'lastName':
+                    playerLN = v
+                elif k == 'birthDate':
+                    playerDOB = dt.strptime(v, "%Y-%m-%d")
+                elif k == 'throwHand' or k == 'pitchHand':
+                    playerThrowHand = v.get('code')
+                elif k == 'batHand' or k == 'batSide':
+                    playerBatHand = v.get('code')
+
+            tempTuple = (playerID, playerFN, playerLN, playerBatHand, playerThrowHand, playerDOB),
+            playerTuple += tempTuple
+
+        # print(f'{gamePlayerCount} players used in game: {gID}\n')
+
+        numGames += 1
+        allPlayerTuple += playerTuple
+
+    # CONNECT TO THE POSTGRESQL SERVER
+    conn = psycopg2.connect(**db_config)
     # CREATE A CURSOR
     cur = conn.cursor()
-    sql = """
-        INSERT INTO players (player_id, team_id,
-                            first_name, last_name,
-                            bat_hand, throw_hand,
-                            birth_date)
-        VALUES (%s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT DO NOTHING
-        """
 
-    # Executing the SQL statement with the data
-    cur.executemany(sql, )
-    conn.commit()
+    insertManySQL = """
+    INSERT INTO players (player_id, first_name, last_name, bat_hand, throw_hand, birthdate)
+    VALUES (%s, %s, %s, %s, %s, %s)
+    ON CONFLICT (player_id) DO UPDATE SET
+        first_name = EXCLUDED.first_name,
+        last_name = EXCLUDED.last_name,
+        bat_hand = EXCLUDED.bat_hand,
+        throw_hand = EXCLUDED.throw_hand,
+        birthdate = EXCLUDED.birthdate;
+    """
 
-    # Closing the cursor and connection
-    cur.close()
-    conn.close()
+    try:
+        # Executing the SQL statement with the data
+        cur.executemany(insertManySQL, allPlayerTuple)
+        conn.commit()
 
-    # print(int(playerID),playerPOS,str(playerFN),str(playerLN),playerDOB,int(playerHeight),int(playerWeight),str(playerBatHand),str(playerThrowHand))
+    except (Exception, psycopg2.Error) as error:
+        print(f'\nOops! Error adding in getTeamGameRoster function:\n{error}')
+        conn.rollback()
+    finally:
+        if conn is not None:
+            cur.close()
+            conn.close()
+            print(f'[getTeamGameRoster]: Updated {totalPlayerCount} in the player table')
 
 
 def getGameInfo(gameURLAPI):
@@ -489,17 +511,21 @@ def getGameOdds(gameDict):
     """
 
     url = "https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json"
-    with httpx.Client(http2=False) as client:
-        response = client.get(url, headers=headers).json()
 
-    oddsTuple = ()
-    numGames, liveGames, nonStd = 0, 0, 0
+    try:
+        with httpx.Client(http2=False) as client:
+            response = client.get(url, headers=headers).json()
+            eventGroupings = response.get('eventGroup').get('offerCategories')
+    except AttributeError as e:
+        print('There are no full game lines available right now!')
+        return
 
-    # FUNCTION: GETS GAME IDS THAT ARE NOT LIVE
+    oddsTuple, numGames, liveGames, nonStd = (), 0, 0, 0
+
+    # GETS GAME IDS THAT ARE NOT LIVE
     nonLiveGames = list(gameDict.keys())
 
     #! GETS FULL GAME MONEYLINE, RUN LINE AND TOTAL ODDS
-    eventGroupings = response.get('eventGroup').get('offerCategories')
     for event in eventGroupings:
         group = str(event.get('name'))
         if group == "Game Lines":
@@ -736,7 +762,7 @@ def getGameOdds(gameDict):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[getGameOdds]: Updated {numGames} full game odds in odds table')
+            print(f'[getGameOdds]: Updated {numGames} full game odds in the odds table')
 
 
 def getF5Odds(gameDict):
@@ -746,22 +772,24 @@ def getF5Odds(gameDict):
     Parameters: gameDict (dict): A dictionary containing the game IDs and their corresponding URLs.
     Returns: None
     """
-
+    numGames, liveGames, oddsF5Tuple = 0, 0, ()
     url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json'
 
-    with httpx.Client(http2=False) as client:
-        response = client.get(url, headers=headers).json()
+    # Failsafe incase no F5 lines are available
+    try:
+        with httpx.Client(http2=False) as client:
+            response = client.get(url, headers=headers).json()
+            f5OfferCategories = response.get('eventGroup').get('offerCategories')
+    except AttributeError as e:
+        print('There are no F5 lines available right now!')
+        return
 
     # FUNCTION: GETS GAME IDS THAT ARE NOT LIVE
     nonLiveGames = list(gameDict.keys())
 
     # print(f'There are {len(nonLiveGames)} upcoming games (NOT LIVE) on DK website')
 
-    oddsF5Tuple = ()
-    numGames, liveGames, nonStd = 0, 0, 0
-
     #! DOESN'T TAKE INTO ACCOUNT IF THERE ARE NO LINES AVAILABLE ON DK
-    f5OfferCategories = response.get('eventGroup').get('offerCategories')
 
     # LOOP FOR F5 RUN LINES, TOTALS AND MONEYLINES
     for offerCategory in f5OfferCategories:
@@ -919,7 +947,7 @@ def getF5Odds(gameDict):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[getF5Odds]: Updated {numGames} F5 game odds in odds table')
+            print(f'[getF5Odds]: Updated {numGames} F5 game odds in the odds table.\n')
 
 
 def searchPastGames(searchFromDate=None, searchToDate=None):
@@ -985,7 +1013,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
                 game_attendance, is_doubleheader, gameWeather, gameTemperature = getGameInfo(gameLink)
 
                 # CALL HELPER FUNCTION WHICH INSERTS ALL ACTIVE PLAYERS FROM BOTH TEAMS INTO DATABASE
-                # getAllPlayersInfo(gameLink)
+                # getTeamGameRoster(gameLink)
 
                 # Game is rescheduled for some reason
                 if isinstance(i.get('rescheduledFrom'), str) == True:
@@ -1037,7 +1065,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[searchPastGames]: Updated {gameCounter} finished games in games table')
+            print(f'[searchPastGames]: Updated {gameCounter} games in games table')
             return gameIDs
 
 
@@ -1165,39 +1193,64 @@ def getDKGameIDS():
 
 
 def main():
-    rightNow = dt.today()
-    rnYR, rnM, rnD, yestD = str(rightNow.year), str(rightNow.month), str(rightNow.day), str(rightNow.day-1)
-    if len(rnM) == 1:
-        rnM = '0'+rnM
-    if len(rnD) == 1:
-        rnD = '0'+rnD
-        yestD = '0'+yestD
+    # rightNow = dt.today()
+    rightNow = dt.now()
+    yesterdayDate = rightNow - timedelta(days=1)
+
+    rnYR, rnM, rnD = str(rightNow.year), str(rightNow.month).zfill(2), str(rightNow.day).zfill(2)
+    yestYR, yestM, yestD = str(yesterdayDate.year), str(yesterdayDate.month).zfill(2), str(yesterdayDate.day).zfill(2)
     rnDateString = f'{rnYR}-{rnM}-{rnD}'
-    yestDateString = f'{rnYR}-{rnM}-{yestD}'
-    # print(f'DATE STRING IN MAIN FUNCTION: {rnDateString}')
+    yestDateString = f'{yestYR}-{yestM}-{yestD}'
+
+    openingDay = '2024-03-28'
+
+    def functionsMenu():
+        submenu2_options = ["searchFutureGames()", "getGameOdds()", "getF5Odds()", "getTeamGameRoster()", "Back"]
+        submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Run Single Functions Menu")
+        while True:
+            submenu2_choice = submenu2_terminal_menu.show()
+            # * Back
+            if submenu2_choice == len(submenu2_options) - 1:
+                break
+            # * searchFutureGames
+            elif submenu2_choice == 0:
+                searchFutureGame()
+            # * getGameOdds
+            elif submenu2_choice == 1:
+                tempDict = getDKGameIDS()
+                getGameOdds(tempDict)
+            # * getF5Odds
+            elif submenu2_choice == 2:
+                tempDict = getDKGameIDS()
+                getF5Odds(tempDict)
+            # * getTeamGameRoster
+            elif submenu2_choice == 3:
+                # getTeamGameRoster()
+                print('hi')
 
     def yesterdayMenu():
         submenu1_options = ["Search today's games", "Search yesterday's games", "Search a specific day's games", "Search a date range", "Back"]
         submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Check past games Menu")
         while True:
             submenu1_choice = submenu1_terminal_menu.show()
+
+            # * Back
             if submenu1_choice == len(submenu1_options) - 1:
                 break
+            # * Search yesterday's games
             elif submenu1_choice == 0:
-                searchPastGames(rnDateString)
-            elif submenu1_choice == 1:
                 searchPastGames(yestDateString)
+            # * Search a specific day's games
+            elif submenu1_choice == 1:
+                search_date = input('Enter the date for your search [YYYY-MM-DD]: ')
+                print('hi')
+                # searchPastGames()
+            # * Search a range of dates
             elif submenu1_choice == 2:
-                searchD = startingD = input('Enter your search date [YYYY-MM-DD]')
-                searchPastGames(searchD)
-            elif submenu1_choice == 3:
-                print(f"You have selected {submenu1_options[submenu1_choice]}")
-                startingD = input('Enter the starting date for your search [YYYY-MM-DD]')
-                endingD = input('Enter the ending date for your search [YYYY-MM-DD]')
-                searchPastGames(startingD, endingD)
+                print('hi')
 
     main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
-    main_menu_items = ["Run everything at once", "Search for Previous Games", "Search for Future Games", "F5 Odds Test Function", "Quit"]
+    main_menu_items = ["Run everything at once", "Advanced Previous Game Search", "Get Future Game Odds", "Run Player Test Function", "Show Functions Menu", "Quit"]
     main_menu_exit = False
 
     main_menu = TerminalMenu(
@@ -1208,29 +1261,43 @@ def main():
 
     while not main_menu_exit:
         main_sel = main_menu.show()
+        # * Run everything at once
         if main_sel == 0:
             searchPastGames(yestDateString, rnDateString)
+            getTeamGameRoster(yestDateString, rnDateString)
             searchFutureGame()
             tempDict = getDKGameIDS()
             getGameOdds(tempDict)
             getF5Odds(tempDict)
             main_menu_exit = True
 
+        # * Advanced Previous Game Search
         elif main_sel == 1:
             yesterdayMenu()
 
+        # * Get Future Game Odds
         elif main_sel == 2:
             searchFutureGame()
             tempDict = getDKGameIDS()
             getGameOdds(tempDict)
 
+        # * Run Player Test Function
         elif main_sel == 3:
-            searchFutureGame()
-            tempDict = getDKGameIDS()
-            getF5Odds(tempDict)
-            main_menu_exit = True
+            choice = input('Search for single date or range of dates? [S-1/R-2]:')
+            if choice == 'S' or choice == '1':
+                tester = input('Enter search date: [YYYY-MM-DD]: ')
+                getTeamGameRoster(tester)
+            else:
+                tester = input('Enter start date: [YYYY-MM-DD]: ')
+                tester2 = input('Enter end date: [YYYY-MM-DD]: ')
+                getTeamGameRoster(tester, tester2)
 
-        elif main_sel == 4 or main_sel == None:
+        # * Single Functions Menu
+        elif main_sel == 4:
+            functionsMenu()
+
+        # * Quit
+        elif main_sel == 5 or main_sel == None:
             main_menu_exit = True
             print("Quit Selected")
 
