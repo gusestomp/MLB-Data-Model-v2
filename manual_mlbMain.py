@@ -773,7 +773,8 @@ def getF5Odds(gameDict):
     Returns: None
     """
     numGames, liveGames, oddsF5Tuple = 0, 0, ()
-    url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json'
+    # url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json'
+    url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/1626?format=json'
 
     # Failsafe incase no F5 lines are available
     try:
@@ -789,11 +790,9 @@ def getF5Odds(gameDict):
 
     # print(f'There are {len(nonLiveGames)} upcoming games (NOT LIVE) on DK website')
 
-    #! DOESN'T TAKE INTO ACCOUNT IF THERE ARE NO LINES AVAILABLE ON DK
-
     # LOOP FOR F5 RUN LINES, TOTALS AND MONEYLINES
     for offerCategory in f5OfferCategories:
-        if str(offerCategory.get('name')) == "Innings":
+        if str(offerCategory.get('name')) == "1st X Innings":
             subcategoryDescriptor = offerCategory.get('offerSubcategoryDescriptors')
             for subCategory in subcategoryDescriptor:
                 if str(subCategory.get('name')) == "1st 5 Innings":
@@ -894,7 +893,7 @@ def getF5Odds(gameDict):
                                 numGames += 1
 
                             else:
-                                # print(f'{gameID} is currently live and can not be added to the database.\n')
+                                print(f'{gameID} is currently live and can not be added to the database.\n')
                                 liveGames += 1
 
     totalGames = numGames + liveGames
@@ -1209,45 +1208,48 @@ def main():
         submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Run Single Functions Menu")
         while True:
             submenu2_choice = submenu2_terminal_menu.show()
-            # * Back
-            if submenu2_choice == len(submenu2_options) - 1:
-                break
-            # * searchFutureGames
-            elif submenu2_choice == 0:
+            # * searchFutureGames()
+            if submenu2_choice == 0:
                 searchFutureGame()
-            # * getGameOdds
+            # * getGameOdds()
             elif submenu2_choice == 1:
                 tempDict = getDKGameIDS()
                 getGameOdds(tempDict)
-            # * getF5Odds
+            # * getF5Odds()
             elif submenu2_choice == 2:
                 tempDict = getDKGameIDS()
                 getF5Odds(tempDict)
-            # * getTeamGameRoster
+            # * getTeamGameRoster()
             elif submenu2_choice == 3:
                 # getTeamGameRoster()
                 print('hi')
+            # * Back
+            elif submenu2_choice == len(submenu2_options) - 1:
+                break
 
     def yesterdayMenu():
         submenu1_options = ["Search today's games", "Search yesterday's games", "Search a specific day's games", "Search a date range", "Back"]
         submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Check past games Menu")
         while True:
             submenu1_choice = submenu1_terminal_menu.show()
-
-            # * Back
-            if submenu1_choice == len(submenu1_options) - 1:
-                break
+            # * Search today's games
+            if submenu1_choice == 0:
+                searchPastGames(yestDateString)
             # * Search yesterday's games
-            elif submenu1_choice == 0:
+            elif submenu1_choice == 1:
                 searchPastGames(yestDateString)
             # * Search a specific day's games
-            elif submenu1_choice == 1:
-                search_date = input('Enter the date for your search [YYYY-MM-DD]: ')
-                print('hi')
-                # searchPastGames()
-            # * Search a range of dates
             elif submenu1_choice == 2:
-                print('hi')
+                search_date = input('Enter a date for your search [YYYY-MM-DD]: ')
+                searchPastGames(search_date)
+            # * Search a range of dates
+            elif submenu1_choice == 3:
+                search_date1 = input('Enter a starting date for your search [YYYY-MM-DD]: ')
+                search_date2 = input('Enter an ending date for your search [YYYY-MM-DD]: ')
+                searchPastGames(search_date1, search_date2)
+            # * Back
+            elif submenu1_choice == len(submenu1_options) - 1:
+                break
 
     main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
     main_menu_items = ["Run everything at once", "Advanced Previous Game Search", "Get Future Game Odds", "Run Player Test Function", "Show Functions Menu", "Quit"]
@@ -1283,14 +1285,8 @@ def main():
 
         # * Run Player Test Function
         elif main_sel == 3:
-            choice = input('Search for single date or range of dates? [S-1/R-2]:')
-            if choice == 'S' or choice == '1':
-                tester = input('Enter search date: [YYYY-MM-DD]: ')
-                getTeamGameRoster(tester)
-            else:
-                tester = input('Enter start date: [YYYY-MM-DD]: ')
-                tester2 = input('Enter end date: [YYYY-MM-DD]: ')
-                getTeamGameRoster(tester, tester2)
+            choice = input('Enter search date [YYYY-MM-DD]: ')
+            getTeamGameRoster(choice)
 
         # * Single Functions Menu
         elif main_sel == 4:
@@ -1299,7 +1295,7 @@ def main():
         # * Quit
         elif main_sel == 5 or main_sel == None:
             main_menu_exit = True
-            print("Quit Selected")
+            print("Goodbye!")
 
 
 if __name__ == '__main__':
