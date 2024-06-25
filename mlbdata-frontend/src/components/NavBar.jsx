@@ -1,61 +1,37 @@
-import React from 'react';
-import '../index.css';
-import '../NavBar.css';
-import { NavLink } from 'react-router-dom';
-import { IoClose, IoMenu } from 'react-icons/io5';
+// src/components/NavBar.jsx
+import React from "react";
+import { NavLink } from "react-router-dom";
+import { ReactComponent as MLBlogo } from "../mlb_logo.svg";
+import "../NavBar.css";
 
-const Navbar = () => {
+const NavBar = () => {
   return (
-    <header className="header">
-      <nav className="nav container">
-        <NavLink to="/" className="nav__logo">
-          Navigation Bar
-        </NavLink>
-
-        <div className={"nav__menu"} id="nav-menu">
-          <ul className="nav__list">
-            <li className="nav__item">
-              <NavLink to="/" className="nav__link">
-                Home
-              </NavLink>
+    <nav className="navbar">
+      <div className="container">
+        <div className="logo">
+          <NavLink to="/">
+            <MLBlogo />
+          </NavLink>
+        </div>
+        <div className="nav-elements">
+          <ul>
+            <li>
+              <NavLink to="/about">About</NavLink>
             </li>
-            <li className="nav__item">
-              <NavLink to="/news" className="nav__link">
-                News
-              </NavLink>
+            <li>
+              <NavLink to="/teams">Teams</NavLink>
             </li>
-            <li className="nav__item">
-              <NavLink to="/about-us" className="nav__link">
-                About Us
-              </NavLink>
+            <li>
+              <NavLink to="/players">Players</NavLink>
             </li>
-            <li className="nav__item">
-              <NavLink to="/favorite" className="nav__link">
-                Favorite
-              </NavLink>
-            </li>
-            <li className="nav__item">
-              <NavLink to="/location" className="nav__link">
-                Location
-              </NavLink>
-            </li>
-            <li className="nav__item">
-              <NavLink to="/get-started" className="nav__link nav__cta">
-                Get Started
-              </NavLink>
+            <li>
+              <NavLink to="/contact">Contact</NavLink>
             </li>
           </ul>
-          <div className="nav__close" id="nav-close">
-            <IoClose />
-          </div>
         </div>
-
-        <div className="nav__toggle" id="nav-toggle">
-          <IoMenu />
-        </div>
-      </nav>
-    </header>
+      </div>
+    </nav>
   );
 };
 
-export default Navbar;
+export default NavBar;

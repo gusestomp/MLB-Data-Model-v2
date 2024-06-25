@@ -1,6 +1,8 @@
 // src/MLBData.js
 
 import React, { useState, useEffect } from "react";
+import { Container, Row, Col, Card } from "react-bootstrap";
+import "./styles/HomePage.css";
 
 function MLBData() {
   const [data, setData] = useState([]);
@@ -8,12 +10,13 @@ function MLBData() {
   useEffect(() => {
     async function fetchData() {
       try {
-        const response = await fetch("/api/mlbdata");
+        const response = await fetch("http://localhost:4000/api/mlbdata");
         if (!response.ok) {
           throw new Error("Network response was not ok");
         }
         const jsonData = await response.json();
-        setData(jsonData.rows); // Assuming backend returns data in { rows: [] } format
+        console.log("Fetched data:", jsonData); // Debug: log the fetched data
+        setData(jsonData.rows);
       } catch (error) {
         console.error("Error fetching data:", error);
       }
@@ -22,34 +25,44 @@ function MLBData() {
     fetchData();
   }, []);
 
+  // Helper function to convert 24-hour time to 12-hour time
+  const convertTo12HourFormat = (time) => {
+    let [hours, minutes] = time.split(":");
+    hours = parseInt(hours, 10);
+    const ampm = hours >= 12 ? "PM" : "AM";
+    hours = hours % 12 || 12; // Convert 0 to 12 for 12 AM
+    return `${hours}:${minutes} ${ampm}`;
+  };
+
   return (
-    <div className="container p5-md">
-      <div className="row">
+    <Container className="p-5">
+      <Row>
         {data.length > 0 ? (
           data.map((item, index) => (
-            <div className="col-sm-6" key={index}>
-              <div className="card">
-                <div className="card-header">{item.venue}</div>
-                <div className="card-body bodyTest">
-                  <h5 className="card-title">
+            <Col xs={12} sm={6} md={4} lg={3} key={index}>
+              <Card className="mb-4">
+                <Card.Header>{item.venue}</Card.Header>
+                <Card.Body>
+                  <Card.Title>
                     {item.away_team_abbreviation} vs.{" "}
                     {item.home_team_abbreviation}
-                  </h5>
-                  <p className="card-text">
-                    Scheduled for {item.local_scheduled_date} at{" "}
-                    {item.local_scheduled_time}
-                  </p>
-                </div>
-              </div>
-            </div>
+                  </Card.Title>
+                  <Card.Text>
+                    {convertTo12HourFormat(item.local_scheduled_time)}
+                  </Card.Text>
+                </Card.Body>
+              </Card>
+            </Col>
           ))
         ) : (
-          <h4 className="center">
-            There are unfortunately no MLB games to bet on today...
-          </h4>
+          <Col>
+            <h4 className="text-center">
+              There are unfortunately no MLB games to bet on today...
+            </h4>
+          </Col>
         )}
-      </div>
-    </div>
+      </Row>
+    </Container>
   );
 }
 

@@ -1,0 +1,23 @@
+/* HomePage.css */
+
+.row {
+  border: 1.5px dashed blue;
+}
+
+.card {
+  border: 1.5px double maroon;
+  margin: 10px;
+}
+
+.card-header {
+  background-color: aquamarine;
+  text-align: center;
+}
+
+.card-title {
+  text-align: center;
+}
+
+.card-text {
+  text-align: center;
+}
