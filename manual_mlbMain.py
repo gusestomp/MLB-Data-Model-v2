@@ -22,6 +22,10 @@ headers = {
 }
 
 """
+- Base MLB API: https://statsapi.mlb.com/api/v1/
+
+
+
 - Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
 - Full Game Lines - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
 - First 5 Innings - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
@@ -1047,10 +1051,10 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
 
     insertManySQL = """
         INSERT INTO games
-        (game_id, season_id, home_team_id, away_team_id, scheduled_date, actual_date, is_doubleheader, venue, attendance, weather, temperature_f, away_runs_scored, home_runs_scored)
+        (game_id, season_id, home_team_id, away_team_id, scheduled_date, actual_date, is_doubleheader, venue_id, attendance, weather, temperature_f, away_runs_scored, home_runs_scored)
         VALUES (%s, %s, %s,  %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
         ON CONFLICT (game_id) DO UPDATE SET
-        game_id = EXCLUDED.game_id, season_id = EXCLUDED.season_id, home_team_id = EXCLUDED.home_team_id, away_team_id = EXCLUDED.away_team_id, scheduled_date = EXCLUDED.scheduled_date, actual_date = EXCLUDED.actual_date, is_doubleheader = EXCLUDED.is_doubleheader, venue = EXCLUDED.venue, attendance = EXCLUDED.attendance, weather = EXCLUDED.weather, temperature_f = EXCLUDED.temperature_f, away_runs_scored = EXCLUDED.away_runs_scored, home_runs_scored = EXCLUDED.home_runs_scored
+        game_id = EXCLUDED.game_id, season_id = EXCLUDED.season_id, home_team_id = EXCLUDED.home_team_id, away_team_id = EXCLUDED.away_team_id, scheduled_date = EXCLUDED.scheduled_date, actual_date = EXCLUDED.actual_date, is_doubleheader = EXCLUDED.is_doubleheader, venue_id = EXCLUDED.venue_id, attendance = EXCLUDED.attendance, weather = EXCLUDED.weather, temperature_f = EXCLUDED.temperature_f, away_runs_scored = EXCLUDED.away_runs_scored, home_runs_scored = EXCLUDED.home_runs_scored
         """
     try:
         # Executing the SQL statement with the data
