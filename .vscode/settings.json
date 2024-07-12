@@ -1,5 +1,11 @@
 {
-    "workbench.colorTheme": "Noctis Lilac",
-    "python.analysis.typeCheckingMode": "basic"
-    
+    "workbench.colorTheme": "Noctis Hibernus",
+    "python.analysis.typeCheckingMode": "basic",
+    "notebook.stickyScroll.enabled": true,
+    "editor.stickyScroll.defaultModel": "indentationModel",
+    "editor.stickyScroll.maxLineCount": 7,
+    "editor.smartSelect.selectLeadingAndTrailingWhitespace": false,
+    "diffEditor.ignoreTrimWhitespace": false,
+    "files.trimTrailingWhitespace": false
+
 }

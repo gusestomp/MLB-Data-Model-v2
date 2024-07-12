@@ -1,4 +1,5 @@
-// src/components/AboutPage.jsx
+// src/pages/AboutPage.jsx
+
 import React from 'react';
 
 const AboutPage = () => {

@@ -15,6 +15,7 @@ from dateutil import tz, parser
 from decimal import Decimal
 from simple_term_menu import TerminalMenu
 from math import inf
+import pytz
 
 
 headers = {
@@ -23,7 +24,9 @@ headers = {
 
 """
 - Base MLB API: https://statsapi.mlb.com/api/v1/
-
+    -> Today Schedule: https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1
+    -> Date Range Schedule: https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={YYYY-MM-DD}&endDate={YYYY-MM-DD}
+    -> Game: https://statsapi.mlb.com/api/v1.1/game/{gameID}/feed/live
 
 
 - Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
@@ -335,12 +338,10 @@ def returnListOfIDs(startDateString, endDateString=None):
 
     gameIDList = []
     for thing in data:
-        daGames = thing.get('games')
-        for i in daGames:
+        for i in thing.get('games'):
             # IF A GIVEN GAME'S STATUS IS FINAL
             if i.get('status').get('statusCode') == 'F':
                 gameID = int(i.get('gamePk'))
-
                 gameIDList.append(gameID)
 
     print('The length of gameID list (returnListOfIDs) is:', len(gameIDList))
@@ -393,7 +394,7 @@ def getTeamGameRoster(startSearchDate, endSearchDate=None):
         allPlayerTuple += playerTuple
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(**db_config)
+    conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -465,26 +466,29 @@ def getGameBoxScore(gameURLAPI):
     for thing in boxScores:
         innNum, awayScore, awayHits, awayErrors, awayLOB, homeScore, homeHits, homeErrors, homeLOB = 0, 0, 0, 0, 0, 0, 0, 0, 0
         for k, v in thing.items():
+            # Get the away team's box score information
             if k == 'away':
                 awayScore = v.get('runs')
                 awayHits = v.get('hits')
                 awayErrors = v.get('errors')
                 awayLOB = v.get('leftOnBase')
+            # Get the home team's box score information
             elif k == 'home':
                 homeScore = v.get('runs')
                 homeHits = v.get('hits')
                 homeErrors = v.get('errors')
                 homeLOB = v.get('leftOnBase')
+            # Get the inning number
             elif k == 'num':
                 innNum = v
 
         tempTuple = (gameID, innNum, awayScore, awayHits, awayErrors, awayLOB, homeScore, homeHits, homeErrors, homeLOB),
         bsTuple += tempTuple
 
-    conn = psycopg2.connect(**db_config)
+    conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
-    sql = """
+    updateManySQL = """
         INSERT INTO box_scores (game_id, inning_number, home_team_runs,
                                 away_team_runs, home_team_hits, away_team_hits, home_team_errors,
                                 away_team_errors, home_left_on_base, away_left_on_base)
@@ -494,7 +498,7 @@ def getGameBoxScore(gameURLAPI):
 
     try:
         # Executing the SQL statement with the data
-        cur.executemany(sql, bsTuple)
+        execute_batch(cur, updateManySQL, bsTuple)
         conn.commit()
 
     except (Exception, psycopg2.DatabaseError) as error:
@@ -565,6 +569,8 @@ def getGameOdds(gameDict):
                                                     awayRLodds = v
                                                 elif k == 'label':
                                                     awayName = v
+                                                elif k == 'hidden':
+                                                    awayRL, awayRLodds = None, None
                                         # -- HOME RUNLINE DATA
                                         else:
                                             for k, v in thing.items():
@@ -575,6 +581,8 @@ def getGameOdds(gameDict):
                                                     homeRLodds = v
                                                 elif k == 'label':
                                                     homeName = v
+                                                elif k == 'hidden':
+                                                    homeRL, homeRLodds = None, None
 
                                 # -- OVER/UNDER
                                 elif betType == 'Total':
@@ -588,6 +596,8 @@ def getGameOdds(gameDict):
                                                     totalNum = Decimal(totalNum)
                                                 elif k == 'oddsAmerican':
                                                     overOdds = v
+                                                elif k == 'hidden':
+                                                    overOdds = None
                                         # -- SECOND ITERATION -- UNDER DATA
                                         else:
                                             for k, v in thing.items():
@@ -596,6 +606,8 @@ def getGameOdds(gameDict):
                                                         print('BIG PROBLEM, FULL GAME TOTALS DO NOT MATCH')
                                                 elif k == 'oddsAmerican':
                                                     underOdds = v
+                                                elif k == 'hidden':
+                                                    underOdds = None
 
                                 # -- MONEYLINE
                                 elif betType == 'Moneyline':
@@ -619,6 +631,7 @@ def getGameOdds(gameDict):
                                 # -- SOME OTHER TYPE OF BETTING MARKET (NOT GOOD)
                                 elif betType == 'None':
                                     nonStd += 1
+
                                 # -- FAILSAFE
                                 else:
                                     print('wtf happened here in getGameOdds function!')
@@ -627,9 +640,10 @@ def getGameOdds(gameDict):
                             if len(awayName) != 0 or len(homeName) != 0:
                                 if awayRL == "" or homeRL == "":
                                     awayRL, awayRLodds, homeRL, homeRLodds = None, None, None, None
-
-                                if totalNum == "":
+                                if (totalNum == "" and overOdds == "") or (totalNum == "" and underOdds == ""):
                                     totalNum, overOdds, underOdds = None, None, None
+                                if awayML == "" or homeML == "":
+                                    awayML, homeML = None, None
 
                                 # print(f'DK GAME ID: {dkID} - {awayName} vs {homeName}\n{awayName}: {awayRL} @ {awayRLodds} || o{totalNum} @ {overOdds} || ML @ {awayML}\n{homeName}: {homeRL} @ {homeRLodds} || u{totalNum} @ {underOdds} || ML @ {homeML}\n')
                                 numGames += 1
@@ -720,7 +734,7 @@ def getGameOdds(gameDict):
                             print('SOS SOS SOS')
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(**db_config)
+    conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -903,7 +917,7 @@ def getF5Odds(gameDict):
     totalGames = numGames + liveGames
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(**db_config)
+    conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -976,24 +990,22 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
 
     # 2 FUNCTION PARAMETERS GIVEN -- CHECK ALL GAMES BETWEEN THE TWO DATES (INCLUSIVE)
     else:
-        searchFrom = dt.strptime(searchFromDate, '%Y-%m-%d').strftime('%Y-%m-%d')
-        searchTo = dt.strptime(searchToDate, '%Y-%m-%d').strftime('%Y-%m-%d')
+        searchFrom = dt.strptime(searchFromDate, '%Y-%m-%d').strftime('%Y-%m-%d')  # type: ignore
+        searchTo = dt.strptime(searchToDate, '%Y-%m-%d').strftime('%Y-%m-%d')  # type: ignore
         url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={searchFrom}&endDate={searchTo}'
 
     response = rq.request("GET", url).json()
     data = response.get('dates')
 
-    # SET TIMEZONE AS UTC (FROM PULLED DATA)
-    fromZone = tz.gettz('UTC')
     gameCounter = 0
     gamesTuple = ()
     gameIDs = []
     for thing in data:
         gameID, awayID, homeID, venueID, seasonID, game_attendance, gameTemperature, gameLink, gameWeather, is_doubleheader, awayRuns, homeRuns = 0, 0, 0, 0, 0, 0, 0, '', '', False, 0, 0
-
+        inProgressGames = 0
         daGames = thing.get('games')
         for i in daGames:
-            # IF A GIVEN GAME'S STATUS IS FINAL
+            # If a given game is 'Final'
             if i.get('status').get('statusCode') == 'F':
                 gameCounter += 1
 
@@ -1014,38 +1026,41 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
 
                 # function: CALL HELPER FUNCTION TO GET GAME INFO BEFORE INSERTING INTO DATABASE
                 game_attendance, is_doubleheader, gameWeather, gameTemperature = getGameInfo(gameLink)
+                # Call helper function to get a given game's box score data
+                getGameBoxScore(gameLink)
 
                 # CALL HELPER FUNCTION WHICH INSERTS ALL ACTIVE PLAYERS FROM BOTH TEAMS INTO DATABASE
                 # getTeamGameRoster(gameLink)
 
-                # Game is rescheduled for some reason
+                # If given game is rescheduled for some reason
                 if isinstance(i.get('rescheduledFrom'), str) == True:
                     # FORMAT GAMETIME TIMESTAMP FOR DATABASE (UTC)
                     actualDate = str(i.get('gameDate'))
-                    actualDate = str(actualDate).replace('Z', '').replace('T', ' ')
-                    actualDate = dt.strptime(actualDate, '%Y-%m-%d %H:%M:%S')
-                    actualDate = actualDate.replace(tzinfo=fromZone)
+                    actualDate = dt.strptime(actualDate, '%Y-%m-%dT%H:%M:%SZ')
 
                     # FORMAT RESCHEDULE TIMESTAMP FOR DATABASE (UTC)
+                    #! NEED TO FIGURE OUT BETTER WAY TO DO THIS.. DOESN'T TAKE INTO ACCOUNT GAMES THAT ARE POSTPONED MULTIPLE TIMES
                     scheduleDate = str(i.get('rescheduledFrom'))
-                    scheduleDate = str(scheduleDate).replace('Z', '').replace('T', ' ')
-                    scheduleDate = dt.strptime(scheduleDate, '%Y-%m-%d %H:%M:%S')
-                    scheduleDate = scheduleDate.replace(tzinfo=fromZone)
+                    scheduleDate = dt.strptime(scheduleDate, '%Y-%m-%dT%H:%M:%SZ')
 
-                # Game is not rescheduled
+                # If given game is not rescheduled, scheduled and actual date are the same
                 elif isinstance(i.get('rescheduledFrom'), str) == False:
                     # FORMAT GAMETIME TIMESTAMP FOR DATABASE (UTC)
                     actualDate = str(i.get('gameDate'))
-                    actualDate = str(actualDate).replace('Z', '').replace('T', ' ')
-                    actualDate = dt.strptime(actualDate, '%Y-%m-%d %H:%M:%S')
-                    actualDate = actualDate.replace(tzinfo=fromZone)
+                    actualDate = dt.strptime(actualDate, '%Y-%m-%dT%H:%M:%SZ')
                     scheduleDate = actualDate
 
                 tempTuple = (gameID, seasonID, homeID, awayID, scheduleDate, actualDate, is_doubleheader, venueID, game_attendance, gameWeather, gameTemperature, awayRuns, homeRuns),
                 gamesTuple += tempTuple
 
+            # If a given game is 'In Progress'
+            elif i.get('status').get('statusCode') == 'I':
+                inProgressGames += 1
+
+                #! I THINK IT SHOULD UPDATE BOXSCORES AND POSSIBLY LIVE ODDS (IN THE FUTURE)
+
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(**db_config)
+    conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -1068,7 +1083,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[searchPastGames]: Updated {gameCounter} games in games table')
+            print(f'[searchPastGames]: Updated {gameCounter} games in games table. {inProgressGames} games are live')
             return gameIDs
 
 
@@ -1105,9 +1120,7 @@ def searchFutureGame():
 
                     # THE FOLLOWING USED FOR FORMATTING GAMETIME TIMESTAMP CORRECTLY FOR DATABASE (UTC)
                     scheduledGameTimeUTC = str(game.get('gameDate'))
-                    scheduledGameTimeUTC = str(scheduledGameTimeUTC).replace('Z', '').replace('T', ' ')
-                    scheduledGameTimeUTC = dt.strptime(scheduledGameTimeUTC, '%Y-%m-%d %H:%M:%S')
-                    scheduledGameTimeUTC = scheduledGameTimeUTC.replace(tzinfo=fromZone)
+                    scheduledGameTimeUTC = dt.strptime(scheduledGameTimeUTC, '%Y-%m-%dT%H:%M:%SZ')
 
                     # LOOP THROUGH DK DICTIONARY CONTAINING TEAMS AND DATE FOR A GIVEN GAME
                     for dkGameID, dkGameVals in dkGameDict.items():
@@ -1126,7 +1139,7 @@ def searchFutureGame():
                                 # print(f'{DK_ID_dict[0]} vs {DK_ID_dict[1]}\n{scheduledGameTimeUTC.date()} vs {DK_ID_dict[2].date()}\nDK ID: {dkGameID}\nMLB ID: {mlbGameID}\n')
 
     # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(**db_config)
+    conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
 
@@ -1137,7 +1150,8 @@ def searchFutureGame():
         conn.commit()
 
     except (Exception, psycopg2.DatabaseError) as error:
-        if error.pgcode == '23505':
+
+        if error.pgcode == '23505':  # type: ignore
             dupeGames += 1
             conn.rollback()
         else:
@@ -1207,26 +1221,35 @@ def main():
 
     openingDay = '2024-03-28'
 
-    def functionsMenu():
-        submenu2_options = ["searchFutureGames()", "getGameOdds()", "getF5Odds()", "getTeamGameRoster()", "Back"]
+    def userFunctionMenu():
+        submenu2_options = ["searchFutureGames()", "searchPastGames()", "getGameOdds()", "getF5Odds()", "getTeamGameRoster()", "Back"]
         submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Run Single Functions Menu")
         while True:
             submenu2_choice = submenu2_terminal_menu.show()
             # * searchFutureGames()
             if submenu2_choice == 0:
                 searchFutureGame()
-            # * getGameOdds()
+
+            # * searchPastGames(userInput)
             elif submenu2_choice == 1:
-                tempDict = getDKGameIDS()
-                getGameOdds(tempDict)
-            # * getF5Odds()
+                userInput = input('Enter a date to search for [YYYY-MM-DD]: ')
+                searchPastGames(userInput)
+
+            # * getGameOdds()
             elif submenu2_choice == 2:
                 tempDict = getDKGameIDS()
-                getF5Odds(tempDict)
-            # * getTeamGameRoster()
+                getGameOdds(tempDict)
+
+            # * getF5Odds()
             elif submenu2_choice == 3:
+                tempDict = getDKGameIDS()
+                getF5Odds(tempDict)
+
+            # * getTeamGameRoster()
+            elif submenu2_choice == 4:
                 # getTeamGameRoster()
                 print('hi')
+
             # * Back
             elif submenu2_choice == len(submenu2_options) - 1:
                 break
@@ -1294,7 +1317,7 @@ def main():
 
         # * Single Functions Menu
         elif main_sel == 4:
-            functionsMenu()
+            userFunctionMenu()
 
         # * Quit
         elif main_sel == 5 or main_sel == None:

@@ -1,4 +1,4 @@
-// src/MLBData.js
+// src/mlbData.js
 
 import React, { useState, useEffect } from "react";
 import { Container, Row, Col, Card } from "react-bootstrap";
@@ -12,7 +12,7 @@ function MLBData() {
       try {
         const response = await fetch("http://localhost:4000/api/mlbdata");
         if (!response.ok) {
-          throw new Error("Network response was not ok");
+          throw new Error("Network response is fucked!");
         }
         const jsonData = await response.json();
         console.log("Fetched data:", jsonData); // Debug: log the fetched data
@@ -35,21 +35,29 @@ function MLBData() {
   };
 
   return (
-    <Container className="p-5">
+    <Container>
       <Row>
         {data.length > 0 ? (
           data.map((item, index) => (
-            <Col xs={12} sm={6} md={4} lg={3} key={index}>
-              <Card className="mb-4">
-                <Card.Header>{item.venue}</Card.Header>
+            <Col sm={10} md={6} lg={4} key={index}>
+              <Card className="col-md-auto">
                 <Card.Body>
-                  <Card.Title>
-                    {item.away_team_abbreviation} vs.{" "}
-                    {item.home_team_abbreviation}
-                  </Card.Title>
-                  <Card.Text>
-                    {convertTo12HourFormat(item.local_scheduled_time)}
-                  </Card.Text>
+                  <div class="parent">
+                    <div class="div1"> {item.away_team_abbreviation}</div>
+                    <div class="div2"> {item.home_team_abbreviation}</div>
+                    <div class="div3">{item.venue_name}</div>
+                    <div class="div4">vs.</div>
+                    <div class="div5">
+                      {convertTo12HourFormat(item.local_scheduled_time)}
+                    </div>
+                    <div class="div6"> </div>
+                    <div class="div7"> </div>
+                    <div class="div8"> </div>
+                    <div class="div9"> </div>
+                    <div class="div10"> </div>
+                    <div class="div11"> </div>
+                  </div>
+                  <Card.Text></Card.Text>
                 </Card.Body>
               </Card>
             </Col>

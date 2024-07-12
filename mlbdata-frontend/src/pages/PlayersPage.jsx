@@ -1,4 +1,5 @@
-// src/components/PlayersPage.jsx
+// src/pages/PlayersPage.jsx
+
 import React from 'react';
 
 const PlayersPage = () => {

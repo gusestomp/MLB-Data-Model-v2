@@ -1,0 +1,63 @@
+/* src/styles/StandingsPage.css */
+
+.teams-page {
+  padding: 20px;
+}
+
+.center {
+  text-align: center;
+}
+
+.center-title {
+  text-align: center;
+  font-weight: bold;
+  padding: 5px;
+  text-size-adjust: 25px;
+}
+
+.dropdown-container {
+  padding: 10px;
+}
+
+.centered-table {
+  display: flex;
+  justify-content: center;
+}
+
+.leagues-container {
+  display: flex;
+  justify-content: space-around;
+}
+
+.divisions-container {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-around;
+}
+
+.league-table,
+.division-table {
+  margin: 10px;
+  flex: 0 1 30%; /* Ensures three tables per row */
+  box-sizing: border-box;
+}
+
+.teams-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.teams-table th,
+.teams-table td {
+  border: 1px solid #dddddd;
+  padding: 8px;
+}
+
+.teams-table th {
+  cursor: pointer;
+  background-color: lightsalmon;
+}
+
+.teams-table th:hover {
+  background-color: salmon;
+}

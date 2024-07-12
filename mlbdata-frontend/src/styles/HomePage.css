@@ -1,23 +1,94 @@
-/* HomePage.css */
-
-.row {
-  border: 1.5px dashed blue;
-}
+/* src/styles/HomePage.css */
 
 .card {
-  border: 1.5px double maroon;
-  margin: 10px;
+  margin: 15px;
 }
 
-.card-header {
-  background-color: aquamarine;
-  text-align: center;
+.parent {
+  display: grid;
+  grid-template-columns: 0.5fr repeat(4, 1.25fr) 0.5fr;
+  grid-template-rows: 0.75fr repeat(2, 0.75fr) repeat(3, 1fr);
+  grid-column-gap: 7.5px;
+  grid-row-gap: 7.5px;
 }
 
-.card-title {
+/*! Away Abbreviation */
+.div1 {
+  grid-area: 1 / 1 / 4 / 3;
+  place-self: center;
+  font-weight: bold;
+  font-size: 200%;
   text-align: center;
 }
-
-.card-text {
+/*! Home Abbreviation */
+.div2 {
+  grid-area: 1 / 5 / 4 / 7;
+  place-self: center;
+  font-weight: bold;
+  font-size: 200%;
   text-align: center;
+}
+/*! Stadium */
+.div3 {
+  grid-area: 1 / 3 / 2 / 5;
+  place-self: center;
+  font-size: 75%;
+  color: gray;
+  font-weight: 500;
+  text-align: center;
+  padding: 2.5%;
+  /* max-height: 10em; */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/*! Vs. */
+.div4 {
+  grid-area: 2 / 3 / 3 / 5;
+  place-self: center;
+  font-weight: bold;
+  text-align: center;
+}
+/*! Game Time */
+.div5 {
+  grid-area: 3 / 3 / 4 / 5;
+  place-self: center;
+  font-size: 75%;
+  color: gray;
+  font-weight: 500;
+  text-align: center;
+}
+/*! Away Starting Pitcher?  */
+.div6 {
+  grid-area: 4 / 1 / 5 / 4;
+  background-color: plum;
+  border: 0.5px solid blue;
+}
+/*! Home Starting Pitcher ? */
+.div7 {
+  grid-area: 4 / 4 / 5 / 7;
+  background-color: mediumseagreen;
+  border: 1px solid orange;
+}
+/*!  */
+.div8 {
+  grid-area: 5 / 1 / 6 / 4;
+  background-color: plum;
+  border: 0.5px solid blue;
+}
+/*!  */
+.div9 {
+  grid-area: 5 / 4 / 6 / 7;
+  background-color: mediumseagreen;
+}
+/*!  */
+.div10 {
+  grid-area: 6 / 1 / 7 / 4;
+  background-color: plum;
+  border: 0.5px solid blue;
+}
+/*!  */
+.div11 {
+  grid-area: 6 / 4 / 7 / 7;
+  background-color: mediumseagreen;
 }

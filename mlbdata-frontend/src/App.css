@@ -5,6 +5,13 @@ body {
 }
 
 .main-content {
-  margin-top: 100px;
-  padding: 20px;
+  margin-top: 15px;
+}
+
+footer {
+  background-color: darksalmon; /* Light gray background */
+  margin-top: 15%;
+  padding: 20px 0; /* Padding top and bottom */
+  width: 100%;
+  text-align: center; /* Center align the text */
 }

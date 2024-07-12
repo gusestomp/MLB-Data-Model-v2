@@ -1,8 +1,9 @@
 // src/components/NavBar.jsx
+
 import React from "react";
 import { NavLink } from "react-router-dom";
 import { ReactComponent as MLBlogo } from "../mlb_logo.svg";
-import "../NavBar.css";
+import "../styles/NavBar.css";
 
 const NavBar = () => {
   return (
@@ -16,10 +17,10 @@ const NavBar = () => {
         <div className="nav-elements">
           <ul>
             <li>
-              <NavLink to="/about">About</NavLink>
+              <NavLink to="/">Games</NavLink>
             </li>
             <li>
-              <NavLink to="/teams">Teams</NavLink>
+              <NavLink to="/teams">Standings</NavLink>
             </li>
             <li>
               <NavLink to="/players">Players</NavLink>
