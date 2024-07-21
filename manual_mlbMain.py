@@ -30,8 +30,8 @@ headers = {
 
 
 - Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
-- Full Game Lines - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
-- First 5 Innings - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
+- Full Game Lines (493) - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
+- First 5 Innings (729) - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
 - X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/12859?format=json
 """
 
@@ -157,37 +157,6 @@ def convertNameToID(teamName):
         return 69
 
 
-#! [BARELY STARTED] GET ALL TEAM STATS FROM A GIVEN GAME
-def getSingleGameTeamStats(gameURLAPI):
-    """Summary:
-    HELPER FUNCTION THAT RETRIEVES A SINGULAR GAME'S TEAM DATA (WILL EVENTUALLY WILL ADD TO DATABASE)
-    Args:
-        gameURLAPI (STRING): STRING THAT IS USED TO CALL THE MLB'S API DATA
-        theGameID (INT): A UNIQUE ID GIVEN TO ANY GAME USED TO CALL MLB'S API DATA
-    """
-
-    baseURL = 'https://statsapi.mlb.com'
-    useThisURL = baseURL+gameURLAPI
-
-    response = rq.request("GET", useThisURL).json()
-    awayTeamData = response.get('liveData').get('boxscore').get('teams').get('away').get('teamStats')
-    homeTeamData = response.get('liveData').get('boxscore').get('teams').get('home').get('teamStats')
-
-    awayBattingStats, homeBattingStats = awayTeamData.get('batting'), homeTeamData.get('batting')
-    awayPitchingStats, homePitchingStats = awayTeamData.get('pitching'), homeTeamData.get('pitching')
-
-    print('AWAY BATTING:')
-    awayBattingKeys = ",".join(awayBattingStats.keys())
-    awayPitchingKeys = ",".join(awayPitchingStats.keys())
-
-    pp.pprint(awayPitchingKeys)
-
-    print('\nHOME BATTING:')
-    homeBattingKeys = ",".join(homeBattingStats.keys())
-    homePitchingKeys = ",".join(homePitchingStats.keys())
-    # pp.pprint(homeBattingKeys)
-
-
 #! [PARTIALLY DONE] GET ALL STATS FOR ALL PLAYERS WHO PLAYED IN A GIVEN GAME
 def getSingleGamePlayerStats(gameURLAPI, theGameID, awayTeamName, homeTeamName):
     """Summary:
@@ -196,7 +165,7 @@ def getSingleGamePlayerStats(gameURLAPI, theGameID, awayTeamName, homeTeamName):
         gameURLAPI (STRING): STRING THAT IS USED TO CALL THE MLB'S API DATA
         theGameID (INT): A UNIQUE ID GIVEN TO ANY GAME USED TO CALL MLB'S API DATA
     """
-    baseURL = 'https://statsapi.mlb.com'
+    baseURL = f'https://statsapi.mlb.com'
     useThisURL = baseURL + gameURLAPI
 
     response = rq.request("GET", useThisURL).json()
@@ -348,7 +317,277 @@ def returnListOfIDs(startDateString, endDateString=None):
     return gameIDList
 
 
-def getTeamGameRoster(startSearchDate, endSearchDate=None):
+def getGameRosterIDs(gameLink):
+    gameLink = '/api/v1.1/game/746450/feed/live'
+    gameURL = f'https://statsapi.mlb.com{gameLink}'
+
+    r = rq.request("GET", gameURL).json()
+    awayPitchers, homePitchers = r.get('liveData').get('boxscore').get('teams').get('away').get('pitchers'), r.get('liveData').get('boxscore').get('teams').get('home').get('pitchers')
+    pitchersList = awayPitchers + homePitchers
+
+    awayBatters, homeBatters = r.get('liveData').get('boxscore').get('teams').get('away').get('batters'), r.get('liveData').get('boxscore').get('teams').get('home').get('batters')
+    battersList = awayBatters + homeBatters
+
+    return pitchersList, battersList
+
+
+# def getGamePlayerStats(gameLink):
+def getGamePlayerStats():
+    # FOR TESTING
+    gameLink = '/api/v1.1/game/746450/feed/live'
+    gameURL = f'https://statsapi.mlb.com{gameLink}'
+
+    # helper function: gets a list of pitchers and batters (respectively) who saw action in the game
+    pitchersList, battersList = getGameRosterIDs('asdf')
+    pitchersLength, battersLength = len(pitchersList), len(battersList)
+    totalLength = pitchersLength + battersLength
+    print(f'Helper function returns {totalLength} total players. {pitchersLength} pitchers and {battersLength} batters.\n')
+
+    pitchersCount, battersCount = 0, 0
+    allPitcherTuple, allBatterTuple = (), ()
+
+    r = rq.request("GET", gameURL).json()
+
+    gameID = int(r.get('gameData').get('game').get('pk'))
+
+    # 52 total  (26 each)
+    awayD, homeD = r.get('liveData').get('boxscore').get('teams').get('away').get('players'), r.get('liveData').get('boxscore').get('teams').get('home').get('players')
+
+    # -- iterate through all of the away players in the json
+    for awayID, awayVals in awayD.items():
+        awayID = int(awayID.strip('ID'))
+        if awayID in pitchersList:
+            awayPStats = awayVals.get('stats').get('pitching')
+            #! FIGURE OUT PLAYER POSITIONS
+            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+
+            innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, False, False, False, False, False
+
+            # -- iterate through a given player's pitching game stats and retrieve necessary data
+            for k, v in awayPStats.items():
+                if k == 'inningsPitched':
+                    innings_pitched = float(v)
+                elif k == 'runs':
+                    runs_allowed = int(v)
+                elif k == 'earnedRuns':
+                    earned_runs_allowed = int(v)
+                elif k == 'numberOfPitches':
+                    pitch_count = int(v)
+                elif k == 'strikes':
+                    strikes_thrown = int(v)
+                elif k == 'balls':
+                    balls_thrown = int(v)
+                elif k == 'battersFaced':
+                    batters_faced = v
+                elif k == 'hits':
+                    hits = int(v)
+                elif k == 'doubles':
+                    doubles = int(v)
+                elif k == 'triples':
+                    triples = int(v)
+                elif k == 'homeRuns':
+                    home_runs = int(v)
+                elif k == 'baseOnBalls':
+                    walks = int(v)
+                elif k == 'intentionalWalks':
+                    int_walks = int(v)
+                elif k == 'hitByPitch':
+                    hit_by_pitch = int(v)
+                elif k == 'strikeOuts':
+                    strikeouts = int(v)
+                elif k == 'saveOpportunities':
+                    save_opportunities = int(v)
+                elif k == 'saves':
+                    saves = int(v)
+                elif k == 'blownSaves':
+                    saves_blown = int(v)
+                elif k == 'holds':
+                    holds = int(v)
+                if k == 'wins' and v == 1:
+                    earned_win = True
+                if k == 'losses' and v == 1:
+                    earned_loss = True
+                if k == 'gamesStarted' and v == 1:
+                    started_game = True
+                if k == 'gamesFinished' and v == 1:
+                    ended_game = True
+                if k == 'completeGames' and v == 1:
+                    complete_game = True
+
+            tempTuple = (gameID, awayID, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game),
+            allPitcherTuple += tempTuple
+            pitchersCount += 1
+
+        if awayID in battersList:
+            awayBStats = awayVals.get('stats').get('batting')
+            #! FIGURE OUT PLAYER POSITIONS
+            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+
+            plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
+            for k, v in awayBStats.items():
+                if k == "plateAppearances":
+                    plate_appearances = int(v)
+                elif k == "atBats":
+                    at_bats = int(v)
+                elif k == "hits":
+                    hits = int(v)
+                elif k == "doubles":
+                    doubles = int(v)
+                elif k == "triples":
+                    triples = int(v)
+                elif k == "homeRuns":
+                    home_runs = int(v)
+                elif k == "runs":
+                    runs = int(v)
+                elif k == "rbi":
+                    rbis = int(v)
+                elif k == "strikeOuts":
+                    strikeouts = int(v)
+                elif k == "baseOnBalls":
+                    walks = int(v)
+                elif k == "intentionalWalks":
+                    int_walks = int(v)
+                elif k == "hitByPitch":
+                    hit_by_pitch = int(v)
+                elif k == "stolenBases":
+                    stolen_bases = int(v)
+                elif k == "caughtStealing":
+                    caught_stealing = int(v)
+                elif k == "sacFlies":
+                    sac_flies = int(v)
+                elif k == "sacBunts":
+                    sac_bunts = int(v)
+                elif k == "leftOnBase":
+                    left_on_base = int(v)
+                elif k == "groundIntoDoublePlay":
+                    gidp = int(v)
+
+            tempTuple = (gameID, awayID, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp),
+            allBatterTuple += tempTuple
+            battersCount += 1
+
+    # -- iterate through all of the home players in the json
+    for homeID, homeVals in homeD.items():
+        homeID = int(homeID.strip('ID'))
+        if homeID in pitchersList:
+            homePStats = homeVals.get('stats').get('pitching')
+            #! FIGURE OUT PLAYER POSITIONS
+            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+
+            innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, False, False, False, False, False
+
+            # -- iterate through a given player's pitching game stats and retrieve necessary data
+            for k, v in homePStats.items():
+                if k == 'inningsPitched':
+                    innings_pitched = float(v)
+                elif k == 'runs':
+                    runs_allowed = int(v)
+                elif k == 'earnedRuns':
+                    earned_runs_allowed = int(v)
+                elif k == 'numberOfPitches':
+                    pitch_count = int(v)
+                elif k == 'strikes':
+                    strikes_thrown = int(v)
+                elif k == 'balls':
+                    balls_thrown = int(v)
+                elif k == 'battersFaced':
+                    batters_faced = v
+                elif k == 'hits':
+                    hits = int(v)
+                elif k == 'doubles':
+                    doubles = int(v)
+                elif k == 'triples':
+                    triples = int(v)
+                elif k == 'homeRuns':
+                    home_runs = int(v)
+                elif k == 'baseOnBalls':
+                    walks = int(v)
+                elif k == 'intentionalWalks':
+                    int_walks = int(v)
+                elif k == 'hitByPitch':
+                    hit_by_pitch = int(v)
+                elif k == 'strikeOuts':
+                    strikeouts = int(v)
+                elif k == 'saveOpportunities':
+                    save_opportunities = int(v)
+                elif k == 'saves':
+                    saves = int(v)
+                elif k == 'blownSaves':
+                    saves_blown = int(v)
+                elif k == 'holds':
+                    holds = int(v)
+                if k == 'wins' and v == 1:
+                    earned_win = True
+                if k == 'losses' and v == 1:
+                    earned_loss = True
+                if k == 'gamesStarted' and v == 1:
+                    started_game = True
+                if k == 'gamesFinished' and v == 1:
+                    ended_game = True
+                if k == 'completeGames' and v == 1:
+                    complete_game = True
+
+            tempTuple = (gameID, homeID, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game),
+            allPitcherTuple += tempTuple
+            pitchersCount += 1
+
+        if homeID in battersList:
+            homeBStats = homeVals.get('stats').get('batting')
+            #! FIGURE OUT PLAYER POSITIONS
+            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+
+            plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+
+            for k, v in homeBStats.items():
+                if k == "plateAppearances":
+                    plate_appearances = int(v)
+                elif k == "atBats":
+                    at_bats = int(v)
+                elif k == "hits":
+                    hits = int(v)
+                elif k == "doubles":
+                    doubles = int(v)
+                elif k == "triples":
+                    triples = int(v)
+                elif k == "homeRuns":
+                    home_runs = int(v)
+                elif k == "runs":
+                    runs = int(v)
+                elif k == "rbi":
+                    rbis = int(v)
+                elif k == "strikeOuts":
+                    strikeouts = int(v)
+                elif k == "baseOnBalls":
+                    walks = int(v)
+                elif k == "intentionalWalks":
+                    int_walks = int(v)
+                elif k == "hitByPitch":
+                    hit_by_pitch = int(v)
+                elif k == "stolenBases":
+                    stolen_bases = int(v)
+                elif k == "caughtStealing":
+                    caught_stealing = int(v)
+                elif k == "sacFlies":
+                    sac_flies = int(v)
+                elif k == "sacBunts":
+                    sac_bunts = int(v)
+                elif k == "leftOnBase":
+                    left_on_base = int(v)
+                elif k == "groundIntoDoublePlay":
+                    gidp = int(v)
+
+            tempTuple = (gameID, homeID, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp),
+            allBatterTuple += tempTuple
+            battersCount += 1
+
+    # Ensure that all players and stats have been accounted for
+    if battersLength == battersCount and pitchersLength == pitchersCount:
+        print('woohoo!')
+        #! IMPLEMENT INSERTING INTO DB TABLES!
+
+
+def getTeams26ManRoster(startSearchDate, endSearchDate=None):
     if endSearchDate == None:
         # Call helper function that gets a list containing every (MLB) game ID for a given day
         gameIDlist = returnListOfIDs(startSearchDate)
@@ -435,17 +674,11 @@ def getGameInfo(gameURLAPI):
     useThisURL = f'https://statsapi.mlb.com{gameURLAPI}'
 
     response = rq.request("GET", useThisURL).json()
-
-    is_doubleheader = response.get('gameData').get('game').get('doubleHeader')
-    if is_doubleheader == 'N':
-        is_doubleheader = False
-    else:
-        is_doubleheader = True
     attendance = response.get('gameData').get('gameInfo').get('attendance')
     weatherConditions = response.get('gameData').get('weather').get('condition')
     weatherTemperature = response.get('gameData').get('weather').get('temp')
     weatherTemperature = int(weatherTemperature)
-    return attendance, is_doubleheader, weatherConditions, weatherTemperature
+    return attendance, weatherConditions, weatherTemperature
 
 
 def getGameBoxScore(gameURLAPI):
@@ -1014,23 +1247,22 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
                 homeID = int(i.get('teams').get('home').get('team').get('id'))
                 venueID = int(i.get('venue').get('id'))
                 awayRuns = int(i.get('teams').get('away').get('score'))
-                homeRuns = int(i.get('teams').get('home').get('score'))
                 gameLink = i.get('link')
+                homeRuns = int(i.get('teams').get('home').get('score'))
                 seasonID = int(i.get('season'))
-
                 tDHeader = i.get('doubleHeader')
                 if tDHeader == 'Y':
                     is_doubleheader = True
 
                 gameIDs.append(gameLink)
 
-                # function: CALL HELPER FUNCTION TO GET GAME INFO BEFORE INSERTING INTO DATABASE
-                game_attendance, is_doubleheader, gameWeather, gameTemperature = getGameInfo(gameLink)
-                # Call helper function to get a given game's box score data
+                # function: Call helper function to get
+                game_attendance, gameWeather, gameTemperature = getGameInfo(gameLink)
+                # function: Call helper function to get a given game's box score data
                 getGameBoxScore(gameLink)
 
-                # CALL HELPER FUNCTION WHICH INSERTS ALL ACTIVE PLAYERS FROM BOTH TEAMS INTO DATABASE
-                # getTeamGameRoster(gameLink)
+                # function: Call helper function to get
+                # getPlayersWhoPlayed(gameLink)
 
                 # If given game is rescheduled for some reason
                 if isinstance(i.get('rescheduledFrom'), str) == True:
@@ -1056,7 +1288,6 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
             # If a given game is 'In Progress'
             elif i.get('status').get('statusCode') == 'I':
                 inProgressGames += 1
-
                 #! I THINK IT SHOULD UPDATE BOXSCORES AND POSSIBLY LIVE ODDS (IN THE FUTURE)
 
     # CONNECT TO THE POSTGRESQL SERVER
@@ -1218,11 +1449,13 @@ def main():
     yestYR, yestM, yestD = str(yesterdayDate.year), str(yesterdayDate.month).zfill(2), str(yesterdayDate.day).zfill(2)
     rnDateString = f'{rnYR}-{rnM}-{rnD}'
     yestDateString = f'{yestYR}-{yestM}-{yestD}'
-
     openingDay = '2024-03-28'
 
+    # getPlayersWhoPlayed('/api/v1.1/game/746450/feed/live')
+    # return
+
     def userFunctionMenu():
-        submenu2_options = ["searchFutureGames()", "searchPastGames()", "getGameOdds()", "getF5Odds()", "getTeamGameRoster()", "Back"]
+        submenu2_options = ["searchFutureGames()", "searchPastGames()", "getGameOdds()", "getF5Odds()", "getTeams26ManRoster()", "getPlayersWhoPlayed()", "Back"]
         submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Run Single Functions Menu")
         while True:
             submenu2_choice = submenu2_terminal_menu.show()
@@ -1233,7 +1466,10 @@ def main():
             # * searchPastGames(userInput)
             elif submenu2_choice == 1:
                 userInput = input('Enter a date to search for [YYYY-MM-DD]: ')
-                searchPastGames(userInput)
+                if userInput == '':
+                    searchPastGames()
+                else:
+                    searchPastGames(userInput)
 
             # * getGameOdds()
             elif submenu2_choice == 2:
@@ -1247,8 +1483,14 @@ def main():
 
             # * getTeamGameRoster()
             elif submenu2_choice == 4:
-                # getTeamGameRoster()
-                print('hi')
+                userInput = input('Enter a date to search for [YYYY-MM-DD]: ')
+                if userInput == '':
+                    getTeams26ManRoster()
+                else:
+                    getTeams26ManRoster(userInput)
+            # * getPlayersWhoPlayed()
+            elif submenu2_choice == 5:
+                getGamePlayerStats("test")
 
             # * Back
             elif submenu2_choice == len(submenu2_options) - 1:
@@ -1279,7 +1521,7 @@ def main():
                 break
 
     main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
-    main_menu_items = ["Run everything at once", "Advanced Previous Game Search", "Get Future Game Odds", "Run Player Test Function", "Show Functions Menu", "Quit"]
+    main_menu_items = ["Run everything at once", "Advanced Previous Game Search", "Get Future Game Odds", "Run Player Test Function", "Show Functions Menu", "[TEST] playersWhoPlayed function", "Quit"]
     main_menu_exit = False
 
     main_menu = TerminalMenu(
@@ -1293,7 +1535,7 @@ def main():
         # * Run everything at once
         if main_sel == 0:
             searchPastGames(yestDateString, rnDateString)
-            getTeamGameRoster(yestDateString, rnDateString)
+            getTeams26ManRoster(yestDateString, rnDateString)
             searchFutureGame()
             tempDict = getDKGameIDS()
             getGameOdds(tempDict)
@@ -1313,14 +1555,19 @@ def main():
         # * Run Player Test Function
         elif main_sel == 3:
             choice = input('Enter search date [YYYY-MM-DD]: ')
-            getTeamGameRoster(choice)
+            getTeams26ManRoster(choice)
 
         # * Single Functions Menu
         elif main_sel == 4:
             userFunctionMenu()
 
+        # * test playersWhoPlayed() function!
+        elif main_sel == 5:
+            getGamePlayerStats()
+            main_menu_exit = True
+
         # * Quit
-        elif main_sel == 5 or main_sel == None:
+        elif main_sel == 6 or main_sel == None:
             main_menu_exit = True
             print("Goodbye!")
 

@@ -39,45 +39,36 @@ app.get("/api/teams", async (req, res) => {
   }
 });
 
-// Fetches all games on today's date
-app.get("/api/mlbdata", async (req, res) => {
+app.get("/api/games", async (req, res) => {
   const client = new Client(db_config);
   try {
-    // Connect to PostgreSQL
     await client.connect();
-
-    // Construct the SQL query to select rows where scheduled_date matches today's date in MDT timezone
     const query = `
-    SELECT
-    TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'YYYY-MM-DD') AS local_scheduled_date,
-    TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'HH24:MI:SS') AS local_scheduled_time,
-      home_team.abbreviation AS home_team_abbreviation,
-      away_team.abbreviation AS away_team_abbreviation,
-      v.venue_id,
-      v.venue_name,
-      g.away_runs_scored,
-      g.home_runs_scored,
-      g.weather,
-      g.temperature_f,
-      g.attendance
-    FROM games g
-    JOIN teams home_team ON g.home_team_id = home_team.team_id
-    JOIN teams away_team ON g.away_team_id = away_team.team_id
-    JOIN venues v ON g.venue_id = v.venue_id
-    WHERE DATE(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver') = DATE(now() AT TIME ZONE 'America/Denver')
-    ORDER BY g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver' ASC;
+      SELECT
+        TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'YYYY-MM-DD') AS local_scheduled_date,
+        TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'HH24:MI:SS') AS local_scheduled_time,
+        home_team.abbreviation AS home_team_abbreviation,
+        away_team.abbreviation AS away_team_abbreviation,
+        v.venue_id,
+        v.venue_name,
+        g.away_runs_scored,
+        g.home_runs_scored,
+        g.weather,
+        g.temperature_f,
+        g.attendance
+      FROM games g
+      JOIN teams home_team ON g.home_team_id = home_team.team_id
+      JOIN teams away_team ON g.away_team_id = away_team.team_id
+      JOIN venues v ON g.venue_id = v.venue_id
+      WHERE DATE(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver') = DATE(now() AT TIME ZONE 'America/Denver')
+      ORDER BY g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver' ASC;
     `;
-
-    // Execute the SQL query
     const result = await client.query(query);
-    // Send the number of fetched rows and the fetched rows as the response
     res.json({ count: result.rowCount, rows: result.rows });
   } catch (error) {
-    // Handle any errors that might occur during the connection or query execution
     console.error("Error executing query:", error);
     res.status(500).json({ error: "Error fetching data" });
   } finally {
-    // Ensure that the PostgreSQL client connection is closed
     await client.end();
   }
 });
