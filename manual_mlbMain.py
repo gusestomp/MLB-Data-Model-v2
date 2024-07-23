@@ -15,7 +15,6 @@ from dateutil import tz, parser
 from decimal import Decimal
 from simple_term_menu import TerminalMenu
 from math import inf
-import pytz
 
 
 headers = {
@@ -157,146 +156,17 @@ def convertNameToID(teamName):
         return 69
 
 
-#! [PARTIALLY DONE] GET ALL STATS FOR ALL PLAYERS WHO PLAYED IN A GIVEN GAME
-def getSingleGamePlayerStats(gameURLAPI, theGameID, awayTeamName, homeTeamName):
-    """Summary:
-    HELPER FUNCTION THAT RETRIEVES A SINGULAR GAME'S PLAYER DATA (WILL EVENTUALLY WILL ADD TO DATABASE)
-    Args:
-        gameURLAPI (STRING): STRING THAT IS USED TO CALL THE MLB'S API DATA
-        theGameID (INT): A UNIQUE ID GIVEN TO ANY GAME USED TO CALL MLB'S API DATA
-    """
-    baseURL = f'https://statsapi.mlb.com'
-    useThisURL = baseURL + gameURLAPI
-
-    response = rq.request("GET", useThisURL).json()
-    awayPlayers = response.get('liveData').get('boxscore').get('teams').get('away').get('players')
-    homePlayers = response.get('liveData').get('boxscore').get('teams').get('home').get('players')
-
-    # print(f'AWAY PLAYERS: {str(numAwayPlayers)}\nHOME players: {str(numHomePlayers)}')
-    tempAwayPitchers, tempHomePitchers = [], []
-    tempAwayBatters, tempHomeBatters = [], []
-
-    # LOOP THROUGH BOTH AWAY AND HOME PLAYERS STATS AT THE SAME TIME
-    for (awayKey, awayVal), (homeKey, homeVal) in zip(awayPlayers.items(), homePlayers.items()):
-        # GET POSITION NUMBER OF BOTH AWAY AND HOME PLAYERS
-        awayPosition = awayVal['position']['abbreviation']
-        homePosition = homeVal['position']['abbreviation']
-        # IF BOTH AWAY AND HOME PLAYERS ARE PITCHERS
-        if awayPosition == 'P' and homePosition == 'P':
-            awayPerson, homePerson = awayVal['person'], homeVal['person']
-            awayPName, awayPID = awayPerson['fullName'], awayPerson['id']
-            homePName, homePID = homePerson['fullName'], homePerson['id']
-            awayPitchingStats = awayVal['stats']['pitching']
-            homePitchingStats = homeVal['stats']['pitching']
-
-            if len(awayPitchingStats) != 0 and len(homePitchingStats) != 0:
-                tempAwayPitchers.append(awayPName)
-                tempHomePitchers.append(homePName)
-
-            elif len(awayPitchingStats) != 0 or len(homePitchingStats) != 0:
-                if len(awayPitchingStats) != 0:
-                    tempAwayPitchers.append(awayPName)
-                else:
-                    print(
-                        f'{awayPName} [{awayPID}] did not pitch today for {homeTeamName}.')
-
-                if len(homePitchingStats) != 0:
-                    tempHomePitchers.append(homePName)
-                else:
-                    print(
-                        f'{homePName} [{homePID}] did not pitch today for {homeTeamName}.')
-
-            elif len(awayPitchingStats) == 0 and len(homePitchingStats) == 0:
-                print(
-                    f'{awayPName} [{awayPID}] did not pitch today for {awayTeamName}.')
-                print(
-                    f'{homePName} [{homePID}] did not pitch today for {homeTeamName}.')
-
-            else:
-                print('oh shit something not good happened in length of pitcher stats')
-
-        # IF EITHER AWAY OR HOME PLAYER IS A PITCHER
-        elif awayPosition == 'P' or homePosition == 'P':
-            # IF AWAY PLAYER IS P, THEN HOME PLAYER IS POSITION PLAYER
-            if awayPosition == 'P':
-                awayPerson, homePerson = awayVal['person'], homeVal['person']
-                awayPName, awayPID = awayPerson['fullName'], awayPerson['id']
-                homeBName, homeBID = homePerson['fullName'], homePerson['id']
-                awayPitchingStats = awayVal['stats']['pitching']
-
-                homeBattingStats = homeVal['stats']['batting']
-                # CHECK TO SEE IF GAME STATS ARE EMPTY
-                if len(awayPitchingStats) != 0:
-                    print(f'{awayPName} [{awayPosition}] has ID: {awayPID}')
-                    pp.pprint(awayPitchingStats)
-                    tempAwayPitchers.append(awayPName)
-                else:
-                    print(
-                        f'{awayPName} [{awayPosition}] has ID: {awayPID}. (DID NOT PLAY)')
-
-                if len(homeBattingStats) != 0:
-                    print(f'{homeBName} [{homePosition}] has ID: {homeBID}')
-                    pp.pprint(homeBattingStats)
-                    tempHomeBatters.append(homeBName)
-                else:
-                    print(
-                        f'{homeBName} [{homePosition}] has ID: {homeBID} (DID NOT PLAY)')
-
-            if homePosition != 'P':
-                awayPerson, homePerson = awayVal['person'], homeVal['person']
-                awayBName, awayBID = awayPerson['fullName'], awayPerson['id']
-                homePName, homePID = homePerson['fullName'], homePerson['id']
-            # IF HOME PLAYER IS P, THEN AWAY PLAYER IS POSITION PLAYER
-                awayBattingStats = awayVal['stats']['batting'],
-                homePitchingStats = homeVal['stats']['pitching']
-
-                # CHECK TO SEE IF GAME STATS ARE EMPTY
-                if len(awayBattingStats) != 0:
-                    print(f'{awayBName} [{awayPosition}] has ID: {awayBID}')
-                    pp.pprint(awayBattingStats)
-                    tempAwayBatters.append(awayBName)
-                else:
-                    print(
-                        f'{awayBName} [{awayPosition}] has ID: {awayBID}. (DID NOT PLAY)')
-
-                if len(homePitchingStats) != 0:
-                    print(f'{homePName} [{homePosition}] has ID: {homePID}')
-                    tempHomePitchers.append(homePName)
-                else:
-                    print(
-                        f'{homePName} [{homePosition}] has ID: {homePID} (DID NOT PLAY)')
-
-        # IF BOTH PLAYERS ARE POSITION PLAYERS
-        else:
-            awayPerson, homePerson = awayVal['person'], homeVal['person']
-            awayBattingStats, homeBattingStats = awayVal['stats']['batting'], homeVal['stats']['batting']
-            awayBName, awayBID = awayPerson['fullName'], awayPerson['id']
-            homeBName, homeBID = homePerson['fullName'], homePerson['id']
-
-            # CHECK TO SEE IF GAME STATS ARE EMPTY
-            if len(awayBattingStats) != 0:
-                print(f'{awayBName} [{awayPosition}] has ID: {awayBID}')
-                pp.pprint(awayBattingStats)
-                tempAwayBatters.append(awayBName)
-            else:
-                print(
-                    f'{awayBName} [{awayPosition}] has ID: {awayBID} (DID NOT PLAY)')
-
-            if len(homeBattingStats) != 0:
-                print(f'{homeBName} [{homePosition}] has ID: {homeBID}')
-                pp.pprint(homeBattingStats)
-                tempHomeBatters.append(homeBName)
-            else:
-                print(
-                    f'{homeBName} [{homePosition}] has ID: {homeBID} (DID NOT PLAY)')
-
-    print('\n\nAWAY PITCHERS:', tempAwayPitchers)
-    print('AWAY BATTERS:', tempAwayBatters, '\n\n')
-    print('HOME PITCHERS:', tempHomePitchers)
-    print('HOME BATTERS:', tempHomeBatters, '\n\n')
-
-
 def returnListOfIDs(startDateString, endDateString=None):
+    """
+    Retrieves a list of game IDs from the MLB API based on specified start and end dates.
+
+    Args:
+        startDateString (str): The start date in the format 'YYYY-MM-DD'.
+        endDateString (str, optional): The end date in the format 'YYYY-MM-DD'.
+
+    Returns:
+        list: A list of game IDs.
+    """
     if endDateString == None:
         url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={startDateString}&endDate={startDateString}'
     else:
@@ -308,7 +178,7 @@ def returnListOfIDs(startDateString, endDateString=None):
     gameIDList = []
     for thing in data:
         for i in thing.get('games'):
-            # IF A GIVEN GAME'S STATUS IS FINAL
+            # Finished games only (Final)
             if i.get('status').get('statusCode') == 'F':
                 gameID = int(i.get('gamePk'))
                 gameIDList.append(gameID)
@@ -317,9 +187,17 @@ def returnListOfIDs(startDateString, endDateString=None):
     return gameIDList
 
 
-def getGameRosterIDs(gameLink):
-    gameLink = '/api/v1.1/game/746450/feed/live'
-    gameURL = f'https://statsapi.mlb.com{gameLink}'
+def getGameRosterIDs(gameID):
+    """
+    Retrieves the roster IDs of pitchers and batters for a given game.
+
+    Parameters:
+    gameLink (str): The link to the MLB game.
+
+    Returns: tuple: Containing two lists - one with pitcher IDs and one with batter IDs
+    """
+    # gameLink = '/api/v1.1/game/746450/feed/live'
+    gameURL = f'https://statsapi.mlb.com/api/v1.1/game/{gameID}/feed/live'
 
     r = rq.request("GET", gameURL).json()
     awayPitchers, homePitchers = r.get('liveData').get('boxscore').get('teams').get('away').get('pitchers'), r.get('liveData').get('boxscore').get('teams').get('home').get('pitchers')
@@ -331,17 +209,22 @@ def getGameRosterIDs(gameLink):
     return pitchersList, battersList
 
 
-# def getGamePlayerStats(gameLink):
-def getGamePlayerStats():
-    # FOR TESTING
-    gameLink = '/api/v1.1/game/746450/feed/live'
-    gameURL = f'https://statsapi.mlb.com{gameLink}'
+def getGamePlayerStats(gameID):
+    """
+    Retrieves and inserts all players statistics from a single given game.
 
-    # helper function: gets a list of pitchers and batters (respectively) who saw action in the game
-    pitchersList, battersList = getGameRosterIDs('asdf')
+    Parameters:
+    gameLink (str): The mlb game_id for a given game.
+
+    Returns:
+    2 ints: number of pitchers and batters updated (respectively).
+    """
+    gameURL = f'https://statsapi.mlb.com/api/v1.1/game/{gameID}/feed/live'
+
+    # helper function: gets a list of pitchers and batter IDs (respectively) who saw action in the game
+    pitchersList, battersList = getGameRosterIDs(gameID)
+
     pitchersLength, battersLength = len(pitchersList), len(battersList)
-    totalLength = pitchersLength + battersLength
-    print(f'Helper function returns {totalLength} total players. {pitchersLength} pitchers and {battersLength} batters.\n')
 
     pitchersCount, battersCount = 0, 0
     allPitcherTuple, allBatterTuple = (), ()
@@ -356,10 +239,20 @@ def getGamePlayerStats():
     # -- iterate through all of the away players in the json
     for awayID, awayVals in awayD.items():
         awayID = int(awayID.strip('ID'))
+        # [AWAY] PITCHERS
         if awayID in pitchersList:
             awayPStats = awayVals.get('stats').get('pitching')
             #! FIGURE OUT PLAYER POSITIONS
-            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+            primary_pos, secondary_pos, tertiary_pos = None, None, None
+            awayPos = awayVals.get('allPositions')
+            for i, pos in enumerate(awayPos):
+                tempPos = pos.get('code')
+                if i == 0:
+                    primary_pos = tempPos
+                elif i == 1:
+                    secondary_pos = tempPos
+                elif i == 2:
+                    tertiary_pos = tempPos
 
             innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, False, False, False, False, False
 
@@ -414,14 +307,25 @@ def getGamePlayerStats():
                 if k == 'completeGames' and v == 1:
                     complete_game = True
 
-            tempTuple = (gameID, awayID, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game),
+            tempTuple = (gameID, awayID, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game, primary_pos, secondary_pos, tertiary_pos),
             allPitcherTuple += tempTuple
             pitchersCount += 1
 
+        # [AWAY] BATTERS
         if awayID in battersList:
             awayBStats = awayVals.get('stats').get('batting')
-            #! FIGURE OUT PLAYER POSITIONS
-            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+
+            # Get all positions player played
+            primary_pos, secondary_pos, tertiary_pos = None, None, None
+            awayPos = awayVals.get('allPositions')
+            for i, pos in enumerate(awayPos):
+                tempPos = pos.get('code')
+                if i == 0:
+                    primary_pos = tempPos
+                elif i == 1:
+                    secondary_pos = tempPos
+                elif i == 2:
+                    tertiary_pos = tempPos
 
             plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
@@ -463,17 +367,27 @@ def getGamePlayerStats():
                 elif k == "groundIntoDoublePlay":
                     gidp = int(v)
 
-            tempTuple = (gameID, awayID, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp),
+            tempTuple = (gameID, awayID, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp, primary_pos, secondary_pos, tertiary_pos),
             allBatterTuple += tempTuple
             battersCount += 1
 
     # -- iterate through all of the home players in the json
     for homeID, homeVals in homeD.items():
         homeID = int(homeID.strip('ID'))
+        # [HOME] PITCHERS
         if homeID in pitchersList:
             homePStats = homeVals.get('stats').get('pitching')
-            #! FIGURE OUT PLAYER POSITIONS
-            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+
+            primary_pos, secondary_pos, tertiary_pos = None, None, None
+            homePos = homeVals.get('allPositions')
+            for i, pos in enumerate(homePos):
+                tempPos = pos.get('code')
+                if i == 0:
+                    primary_pos = tempPos
+                elif i == 1:
+                    secondary_pos = tempPos
+                elif i == 2:
+                    tertiary_pos = tempPos
 
             innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, False, False, False, False, False
 
@@ -528,17 +442,29 @@ def getGamePlayerStats():
                 if k == 'completeGames' and v == 1:
                     complete_game = True
 
-            tempTuple = (gameID, homeID, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game),
+            tempTuple = (gameID, homeID, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game, primary_pos, secondary_pos, tertiary_pos),
             allPitcherTuple += tempTuple
             pitchersCount += 1
 
+        # [HOME] BATTERS
         if homeID in battersList:
             homeBStats = homeVals.get('stats').get('batting')
             #! FIGURE OUT PLAYER POSITIONS
-            primary_pos, secondary_pos, tertiary_pos = 0, 0, 0
+            primary_pos, secondary_pos, tertiary_pos = None, None, None
+            # Get all positions player played
+            homePos = homeVals.get('allPositions')
+            for i, pos in enumerate(homePos):
+                tempPos = pos.get('code')
+                if i == 0:
+                    primary_pos = tempPos
+                elif i == 1:
+                    secondary_pos = tempPos
+                elif i == 2:
+                    tertiary_pos = tempPos
 
             plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
+            # [HOME] BATTERS
             for k, v in homeBStats.items():
                 if k == "plateAppearances":
                     plate_appearances = int(v)
@@ -577,60 +503,140 @@ def getGamePlayerStats():
                 elif k == "groundIntoDoublePlay":
                     gidp = int(v)
 
-            tempTuple = (gameID, homeID, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp),
+            tempTuple = (gameID, homeID, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp, primary_pos, secondary_pos, tertiary_pos),
             allBatterTuple += tempTuple
             battersCount += 1
 
-    # Ensure that all players and stats have been accounted for
+    # Ensure that all players and their stats have been accounted for
     if battersLength == battersCount and pitchersLength == pitchersCount:
-        print('woohoo!')
-        #! IMPLEMENT INSERTING INTO DB TABLES!
+        # CONNECT TO THE POSTGRESQL SERVER
+        conn = psycopg2.connect(**db_config)  # type: ignore
+        # CREATE A CURSOR
+        cur = conn.cursor()
+
+        # 23 items
+        insertBatterSQL = """ 
+            INSERT INTO player_game_batting_statistics
+            (game_id, player_id, plate_appearances, at_bats, hits, doubles, triples, home_runs, runs, rbis, strikeouts, walks, int_walks, hit_by_pitch, stolen_bases, caught_stealing, sac_flies, sac_bunts, left_on_base, gidp, primary_position, secondary_position, tertiary_position)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (game_id, player_id) DO UPDATE SET
+            plate_appearances=EXCLUDED.plate_appearances,
+            at_bats=EXCLUDED.at_bats,
+            hits=EXCLUDED.hits,
+            doubles=EXCLUDED.doubles,
+            triples=EXCLUDED.triples,
+            home_runs=EXCLUDED.home_runs,
+            runs=EXCLUDED.runs,
+            rbis=EXCLUDED.rbis,
+            strikeouts=EXCLUDED.strikeouts,
+            walks=EXCLUDED.walks,
+            int_walks=EXCLUDED.int_walks,
+            hit_by_pitch=EXCLUDED.hit_by_pitch,
+            stolen_bases=EXCLUDED.stolen_bases,
+            caught_stealing=EXCLUDED.caught_stealing,
+            sac_flies=EXCLUDED.sac_flies,
+            sac_bunts=EXCLUDED.sac_bunts,
+            left_on_base=EXCLUDED.left_on_base,
+            gidp=EXCLUDED.gidp,
+            primary_position=EXCLUDED.primary_position,
+            secondary_position=EXCLUDED.secondary_position,
+            tertiary_position=EXCLUDED.tertiary_position;
+            """
+
+        insertPitcherSQL = """ 
+            INSERT INTO player_game_pitching_statistics
+            (game_id, player_id, innings_pitched, runs_allowed, earned_runs_allowed, pitch_count, strikes_thrown, balls_thrown, batters_faced, hits, doubles, triples, home_runs, walks, int_walks, hit_by_pitch, strikeouts, save_opportunities, saves, saves_blown, holds, earned_win, earned_loss, started_game, ended_game, complete_game, primary_position, secondary_position, tertiary_position)
+            VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+            ON CONFLICT (game_id, player_id) DO UPDATE SET
+            innings_pitched=EXCLUDED.innings_pitched, 
+            runs_allowed=EXCLUDED.runs_allowed, 
+            earned_runs_allowed=EXCLUDED.earned_runs_allowed, 
+            pitch_count=EXCLUDED.pitch_count, 
+            strikes_thrown=EXCLUDED.strikes_thrown, 
+            balls_thrown=EXCLUDED.balls_thrown, 
+            batters_faced=EXCLUDED.batters_faced, 
+            hits=EXCLUDED.hits, 
+            doubles=EXCLUDED.doubles, 
+            triples=EXCLUDED.triples,
+            home_runs=EXCLUDED.home_runs, 
+            walks=EXCLUDED.walks, 
+            int_walks=EXCLUDED.int_walks,
+            hit_by_pitch=EXCLUDED.hit_by_pitch, 
+            strikeouts=EXCLUDED.strikeouts, 
+            save_opportunities=EXCLUDED.save_opportunities, 
+            saves=EXCLUDED.saves, 
+            saves_blown=EXCLUDED.saves_blown, 
+            holds=EXCLUDED.holds, 
+            earned_win=EXCLUDED.earned_win, 
+            earned_loss=EXCLUDED.earned_loss,
+            started_game=EXCLUDED.started_game,
+            ended_game=EXCLUDED.ended_game,
+            complete_game=EXCLUDED.complete_game,
+            primary_position=EXCLUDED.primary_position,
+            secondary_position=EXCLUDED.secondary_position, 
+            tertiary_position=EXCLUDED.tertiary_position;
+            """
+
+        try:
+            # Executing the SQL statement with the data
+            cur.executemany(insertBatterSQL, allBatterTuple)
+            cur.executemany(insertPitcherSQL, allPitcherTuple)
+            conn.commit()
+
+        except (Exception, psycopg2.DatabaseError) as error:
+            print(f'ERROR IN GET searchPastGames FUNCTION:\n{error}')
+            conn.rollback()
+        finally:
+            if conn is not None:
+                cur.close()
+                conn.close()
+                return pitchersLength, battersLength
+                # print(f'[getGamePlayerStats]: Updated {battersLength} position players and {pitchersLength} pitchers for game: {gameID}')
 
 
-def getTeams26ManRoster(startSearchDate, endSearchDate=None):
-    if endSearchDate == None:
-        # Call helper function that gets a list containing every (MLB) game ID for a given day
-        gameIDlist = returnListOfIDs(startSearchDate)
-    else:
-        gameIDlist = returnListOfIDs(startSearchDate, endSearchDate)
+def getTeams26ManRoster(gameID):
+    """ 
+    Retrieves both team's 26-man rosters for a given game and inserts into 'players' table.
 
-    # print('[getTeamGameRoster] will search for:', len(gameIDlist), 'games on:', startSearchDate)
+    Parameters: gameID (int): MLB gameID for a given game.
+
+    Returns:
+    No direct return value. Inserts player data into the PostgreSQL database.
+    """
 
     totalPlayerCount, numGames, allPlayerTuple = 0, 0, ()
 
-    # Loop through each game id in the list
-    for gID in gameIDlist:
-        gameURL = f'https://statsapi.mlb.com/api/v1.1/game/{gID}/feed/live'
-        response = rq.request("GET", gameURL).json()
-        data = response.get('gameData').get('players')
-        playerID, playerFN, playerLN, playerBatHand, playerThrowHand, playerDOB = '', '', '', '', '', ''
-        gamePlayerCount, playerTuple = 0, ()
+    gameURL = f'https://statsapi.mlb.com/api/v1.1/game/{gameID}/feed/live'
+    response = rq.request("GET", gameURL).json()
+    data = response.get('gameData').get('players')
+    playerID, playerFN, playerLN, playerBatHand, playerThrowHand, playerDOB = '', '', '', '', '', ''
+    gamePlayerCount, playerTuple = 0, ()
 
-        # Loop through each (mlb) player in a given game [p_id: p_data]
-        for mlbID, playerInfoDict in data.items():
-            gamePlayerCount += 1
-            totalPlayerCount += 1
-            for k, v in playerInfoDict.items():
-                if k == 'id':
-                    playerID = v
-                elif k == 'firstName':
-                    playerFN = v
-                elif k == 'lastName':
-                    playerLN = v
-                elif k == 'birthDate':
-                    playerDOB = dt.strptime(v, "%Y-%m-%d")
-                elif k == 'throwHand' or k == 'pitchHand':
-                    playerThrowHand = v.get('code')
-                elif k == 'batHand' or k == 'batSide':
-                    playerBatHand = v.get('code')
+    # Loop through each (mlb) player in a given game [p_id: p_data]
+    for mlbID, playerInfoDict in data.items():
+        gamePlayerCount += 1
+        totalPlayerCount += 1
+        for k, v in playerInfoDict.items():
+            if k == 'id':
+                playerID = v
+            elif k == 'firstName':
+                playerFN = v
+            elif k == 'lastName':
+                playerLN = v
+            elif k == 'birthDate':
+                playerDOB = dt.strptime(v, "%Y-%m-%d")
+            elif k == 'throwHand' or k == 'pitchHand':
+                playerThrowHand = v.get('code')
+            elif k == 'batHand' or k == 'batSide':
+                playerBatHand = v.get('code')
 
-            tempTuple = (playerID, playerFN, playerLN, playerBatHand, playerThrowHand, playerDOB),
-            playerTuple += tempTuple
+        tempTuple = (playerID, playerFN, playerLN, playerBatHand, playerThrowHand, playerDOB),
+        playerTuple += tempTuple
 
-        # print(f'{gamePlayerCount} players used in game: {gID}\n')
+    # print(f'{gamePlayerCount} players used in game: {gID}\n')
 
-        numGames += 1
-        allPlayerTuple += playerTuple
+    numGames += 1
+    allPlayerTuple += playerTuple
 
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(**db_config)  # type: ignore
@@ -654,13 +660,13 @@ def getTeams26ManRoster(startSearchDate, endSearchDate=None):
         conn.commit()
 
     except (Exception, psycopg2.Error) as error:
-        print(f'\nOops! Error adding in getTeamGameRoster function:\n{error}')
+        print(f'\nOops! Error adding in getTeams26ManRoster function:\n{error}')
         conn.rollback()
     finally:
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[getTeamGameRoster]: Updated {totalPlayerCount} in the player table')
+            # print(f'[getTeams26ManRoster]: Updated {totalPlayerCount} in the player table')
 
 
 def getGameInfo(gameURLAPI):
@@ -1228,13 +1234,12 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
         url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={searchFrom}&endDate={searchTo}'
 
     response = rq.request("GET", url).json()
-    data = response.get('dates')
+    gamesData, numGames = response.get('dates'), len(response.get('dates'))
+    gameCounter, gamesTuple, gameIDs = 0, (), []
 
-    gameCounter = 0
-    gamesTuple = ()
-    gameIDs = []
-    for thing in data:
+    for thing in gamesData:
         gameID, awayID, homeID, venueID, seasonID, game_attendance, gameTemperature, gameLink, gameWeather, is_doubleheader, awayRuns, homeRuns = 0, 0, 0, 0, 0, 0, 0, '', '', False, 0, 0
+        tempBlen, tempPlen = 0, 0
         inProgressGames = 0
         daGames = thing.get('games')
         for i in daGames:
@@ -1258,11 +1263,18 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
 
                 # function: Call helper function to get
                 game_attendance, gameWeather, gameTemperature = getGameInfo(gameLink)
-                # function: Call helper function to get a given game's box score data
+
+                # helper function: retrieves a given game's box score and inserts into 'box_scores' table
                 getGameBoxScore(gameLink)
 
-                # function: Call helper function to get
-                # getPlayersWhoPlayed(gameLink)
+                # helper function: retrieves and inserts all players (active) for a given game into 'players'
+                getTeams26ManRoster(gameID)
+
+                # helper function: retrieves all players (w/stats) in a given game and inserts into 'player_game_batting_statistics' or 'player_game_pitching_statistics'
+                pitchLength, batLength = getGamePlayerStats(gameID)
+
+                tempPlen += pitchLength
+                tempBlen += batLength
 
                 # If given game is rescheduled for some reason
                 if isinstance(i.get('rescheduledFrom'), str) == True:
@@ -1289,7 +1301,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None):
             elif i.get('status').get('statusCode') == 'I':
                 inProgressGames += 1
                 #! I THINK IT SHOULD UPDATE BOXSCORES AND POSSIBLY LIVE ODDS (IN THE FUTURE)
-
+    print(f'[getGamePlayerStats]: Updated stats of {tempPlen} pitchers and {tempBlen} batters over {gameCounter} games')
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
@@ -1330,7 +1342,7 @@ def searchFutureGame():
     url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={today}&endDate={tomorrow}'
     fromZone = tz.gettz('UTC')
     dupeGames, numGames, matchingNumGames, bookmakerID, idsTuple = 0, 0, 0, 'draftkings', ()
-    # -- Calls helper function to get DK game ids
+    #  helper function: retrieves all upcoming game IDs
     dkGameDict = getDKGameIDS()
 
     response = rq.request("GET", url).json()
@@ -1397,9 +1409,10 @@ def searchFutureGame():
 
 def getDKGameIDS():
     """
-    A function to retrieve upcoming game IDs from a DraftKings API endpoint and organize them into a dictionary.
+    Retrieves DK game IDs for upcoming games and organizes them into a dictionary.
 
     Arguments: None
+
     Returns: Dict of upcoming games with corresponding team IDs and game dates
     """
 
@@ -1451,9 +1464,6 @@ def main():
     yestDateString = f'{yestYR}-{yestM}-{yestD}'
     openingDay = '2024-03-28'
 
-    # getPlayersWhoPlayed('/api/v1.1/game/746450/feed/live')
-    # return
-
     def userFunctionMenu():
         submenu2_options = ["searchFutureGames()", "searchPastGames()", "getGameOdds()", "getF5Odds()", "getTeams26ManRoster()", "getPlayersWhoPlayed()", "Back"]
         submenu2_terminal_menu = TerminalMenu(submenu2_options, title="Run Single Functions Menu")
@@ -1496,8 +1506,14 @@ def main():
             elif submenu2_choice == len(submenu2_options) - 1:
                 break
 
-    def yesterdayMenu():
-        submenu1_options = ["Search today's games", "Search yesterday's games", "Search a specific day's games", "Search a date range", "Back"]
+    def PreviousGameSearchMenu():
+        submenu1_options = [
+            "Search today's games",
+            "Search yesterday's games",
+            "Search a specific day's games",
+            "Search a date range",
+            "Back"
+        ]
         submenu1_terminal_menu = TerminalMenu(submenu1_options, title="Check past games Menu")
         while True:
             submenu1_choice = submenu1_terminal_menu.show()
@@ -1514,14 +1530,25 @@ def main():
             # * Search a range of dates
             elif submenu1_choice == 3:
                 search_date1 = input('Enter a starting date for your search [YYYY-MM-DD]: ')
-                search_date2 = input('Enter an ending date for your search [YYYY-MM-DD]: ')
-                searchPastGames(search_date1, search_date2)
+                if search_date1 == 'all':
+                    searchPastGames(openingDay, rnDateString)
+                    break
+                else:
+                    search_date2 = input('Enter an ending date for your search [YYYY-MM-DD]: ')
+                    searchPastGames(search_date1, search_date2)
             # * Back
             elif submenu1_choice == len(submenu1_options) - 1:
                 break
 
     main_menu_title = "  MLB Main Menu.\n  Press Q or Esc to quit. \n"
-    main_menu_items = ["Run everything at once", "Advanced Previous Game Search", "Get Future Game Odds", "Run Player Test Function", "Show Functions Menu", "[TEST] playersWhoPlayed function", "Quit"]
+    main_menu_items = [
+        "Run everything at once",
+        "Advanced Previous Game Search",
+        "Get Future Game Odds",
+        "Run Player Test Function",
+        "Show Functions Menu",
+        "Quit"
+    ]
     main_menu_exit = False
 
     main_menu = TerminalMenu(
@@ -1535,7 +1562,6 @@ def main():
         # * Run everything at once
         if main_sel == 0:
             searchPastGames(yestDateString, rnDateString)
-            getTeams26ManRoster(yestDateString, rnDateString)
             searchFutureGame()
             tempDict = getDKGameIDS()
             getGameOdds(tempDict)
@@ -1544,7 +1570,7 @@ def main():
 
         # * Advanced Previous Game Search
         elif main_sel == 1:
-            yesterdayMenu()
+            PreviousGameSearchMenu()
 
         # * Get Future Game Odds
         elif main_sel == 2:
@@ -1561,13 +1587,8 @@ def main():
         elif main_sel == 4:
             userFunctionMenu()
 
-        # * test playersWhoPlayed() function!
-        elif main_sel == 5:
-            getGamePlayerStats()
-            main_menu_exit = True
-
         # * Quit
-        elif main_sel == 6 or main_sel == None:
+        elif main_sel == 5 or main_sel == None:
             main_menu_exit = True
             print("Goodbye!")
 
