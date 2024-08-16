@@ -1,0 +1,257 @@
+.card {
+  margin: 10px 2px;
+  min-height: 396px;
+}
+
+/* Date Picker (top of cards) */
+.cur_date {
+  padding: 15px;
+  text-align: center;
+}
+
+.game-status {
+  position: absolute;
+  left: 2.5%;
+  top: 2.5%;
+  font-weight: 600;
+  background-color: paleturquoise;
+  padding: 2.5px;
+  border-radius: 30%;
+}
+.game-venue {
+  font-size: 14px;
+  font-weight: 600;
+  margin: 0 0;
+  padding: 0 0;
+  text-align: center;
+  position: block;
+  color: slategrey;
+}
+
+.game-time {
+  text-align: center;
+  font-size: 11.5px;
+  font-weight: 500;
+}
+
+.oddsParentDiv {
+  display: flex;
+  justify-content: center;
+  align-items: start;
+  margin: 10px 0;
+  /* border: 3px double violet; */
+}
+
+.matchup-holder {
+  display: flex;
+  justify-content: center;
+  border: 5px double black;
+  margin: 5px 0;
+}
+
+.versus {
+  font-size: 22px;
+  margin: 0 20px;
+  font-weight: 550;
+  text-align: center;
+  align-self: center;
+}
+
+.away-team,
+.home-team {
+  font-size: 44px;
+  font-weight: 650;
+  min-width: 105px;
+  text-align: center;
+  margin: 0 6%;
+}
+
+.over-under-group {
+  text-align: center;
+  border: 5px solid black;
+  border-radius: 10%;
+  margin: 10px 30px;
+  padding: 10px;
+}
+.total_num {
+  font-size: 40px;
+  font-weight: 900;
+}
+.over_odds,
+.under_odds {
+  display: inline-flex;
+  font-weight: 600;
+}
+
+.live-status-holder {
+  display: flex;
+  justify-content: center;
+  padding: 2% 0;
+}
+
+.away-score-live,
+.home-score-live {
+  text-align: center;
+  font-size: 40px;
+  font-weight: 600;
+  margin: 0 25px;
+}
+
+.away-ml,
+.home-ml {
+  padding: 10px 10px;
+}
+
+.away-odds-group,
+.home-odds-group {
+  display: flexbox;
+  text-align: center;
+}
+.norm_underline {
+  text-decoration: solid underline black 2px;
+}
+.extend_underline {
+  text-decoration: solid underline black 2px;
+}
+.extend_underline:before,
+.extend_underline:after {
+  content: "\00a0";
+}
+
+.spread-text-display {
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.odds-type-header {
+  font-weight: 600;
+  font-size: 15.25px;
+  padding: 5px 10px;
+  color: #4a4647;
+  margin: 0px;
+}
+.odds-text-display {
+  font-weight: bolder;
+  font-size: 16px;
+  display: block;
+}
+
+.game-final-holder {
+  display: flex;
+  justify-content: center;
+  padding: 2% 0;
+}
+
+.final-dec {
+  font-size: 22px;
+  font-weight: 550;
+  align-self: center;
+  background-color: lightgray;
+  padding: 5px;
+  border-radius: 15%;
+}
+
+.away-final-score,
+.home-final-score {
+  text-align: center;
+  font-size: 40px;
+  font-weight: 600;
+  margin: 0 20%;
+}
+
+/* 
+  -- Box Score Table
+*/
+
+.innings-data-table {
+  display: table;
+  width: 97%;
+  border-collapse: collapse;
+  margin-top: 10px;
+  position: absolute;
+  bottom: 5px;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.innings-data-row {
+  display: table-row;
+}
+
+.innings-data-cell {
+  display: table-cell;
+  padding: 3px;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 400;
+}
+
+.innings-data-cell:hover {
+  background-color: gray;
+  cursor: pointer;
+}
+
+.innings-data-header {
+  font-weight: bold;
+  background-color: lightsalmon;
+}
+
+.moneyline-oops,
+.runline-oops,
+.total-oops,
+.complete-oops {
+  display: inline-flex;
+  font-size: 16px;
+  font-weight: 550;
+  padding: 0 7px;
+  text-align: center;
+  display: none;
+}
+
+.moneyline-oops {
+  display: none;
+}
+
+.runline-oops {
+  max-width: 90px;
+}
+
+.test50 {
+  width: 50%;
+  position: absolute;
+  height: 100%;
+  top: 0;
+  left: 0;
+  background-color: aqua;
+  opacity: 50%;
+}
+
+.test100 {
+  width: 50%;
+  position: absolute;
+  height: 100%;
+  top: 0;
+  right: 0;
+  background-color: forestgreen;
+  opacity: 50%;
+}
+
+.test25 {
+  width: 25%;
+  position: absolute;
+  height: 100%;
+  top: 0;
+  left: 0;
+  background-color: violet;
+  opacity: 50%;
+}
+
+.test75 {
+  width: 25%;
+  position: absolute;
+  height: 100%;
+  top: 0;
+  right: 0;
+  background-color: red;
+  opacity: 50%;
+}

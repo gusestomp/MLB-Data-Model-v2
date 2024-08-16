@@ -4,5 +4,11 @@ db_config.js
 /csv_data
 /js
 /"Random Files"
-.vscode
+/.vscode
 mlb_data.session.sql
+/__pycache__
+/.ruff-cache
+.python_version
+ruff.toml
+/.ruff_cache
+mlb_backup-4-8.tar

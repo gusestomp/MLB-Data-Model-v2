@@ -1,0 +1,36 @@
+/* src/styles/PlayersPage.css */
+
+.players-page {
+  padding: 20px;
+  font-family: Arial, sans-serif;
+}
+
+.players-page h1 {
+  text-align: center;
+}
+
+.players-page table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 20px 0;
+}
+
+.players-page th,
+.players-page td {
+  border: 1px solid #ddd;
+  padding: 8px;
+  text-align: center;
+}
+
+.players-page th {
+  background-color: #f2f2f2;
+  font-weight: bold;
+}
+
+.players-page tr:nth-child(even) {
+  background-color: #f9f9f9;
+}
+
+.players-page tr:hover {
+  background-color: #f1f1f1;
+}

@@ -1,11 +1,8 @@
 {
-    "workbench.colorTheme": "Noctis Hibernus",
-    "python.analysis.typeCheckingMode": "basic",
-    "notebook.stickyScroll.enabled": true,
-    "editor.stickyScroll.defaultModel": "indentationModel",
-    "editor.stickyScroll.maxLineCount": 7,
-    "editor.smartSelect.selectLeadingAndTrailingWhitespace": false,
-    "diffEditor.ignoreTrimWhitespace": false,
-    "files.trimTrailingWhitespace": false
-
+    "editor.defaultFormatter": "charliermarsh.ruff",
+    "editor.formatOnPaste": true,
+    "editor.formatOnSave": true,
+    "ruff.lineLength": null,
+    "files.autoSave": "onFocusChange",
+    "editor.acceptSuggestionOnEnter": "on"
 }
