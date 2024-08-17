@@ -200,6 +200,22 @@ def convertNameToID(teamName):
         return 69
 
 
+def convertDecimaltoAmericanOdds(someOdds):
+    """
+    Converts decimal odds to American odds.
+
+    Parameters:
+        someOdds (float): Decimal odds to be converted.
+
+    Returns:
+        int: The American odds equivalent to the input decimal odds.
+    """
+    if someOdds >= 2.00:
+        return int((someOdds - 1) * 100)
+    else:
+        return int(-100 / (someOdds - 1))
+
+
 #! NOT CURRENTLY USED
 def returnListOfIDs(startDateString, endDateString=None):
     """
@@ -1418,6 +1434,8 @@ def getFirstFiveOdds(gameDict):
                                 print(f'{gameID} is currently live and can not be added to the database.\n')
                                 liveGames += 1
 
+    # pp.pprint(oddsF5Tuple)
+
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
@@ -1466,11 +1484,18 @@ def getFirstFiveOdds(gameDict):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[getF5Odds]: Updated {numGames} F5 game odds in the odds table.\n')
+            print(f'[getF5Odds]: Updated {numGames} F5 game odds in the odds table.')
 
 
-#! Not working - Need to figure out how to join away and home teams's team total odds together along with its corresponding over and under odds data single tuple for SQL insert
 def getTeamTotalOdds(gameDict):
+    """
+    A function that retrieves team total odds from a specified URL and processes the data to extract away and home team total odds for each game.
+    The function connects to a PostgreSQL server to update the odds table with the extracted data.
+
+    Parameters: gameDict (dict): A dictionary containing the game IDs and their corresponding team information.
+
+    Returns: None
+    """
     url = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/6821?format=json'
 
     # Failsafe incase no F5 lines are available
@@ -1480,78 +1505,120 @@ def getTeamTotalOdds(gameDict):
     except AttributeError:
         print('There are no team total lines available right now!')
         return
+
     ttGameMarkets = ttResponse.get('markets')
     ttGameSelections = ttResponse.get('selections')
+    teamTotalTuple, gameCounter = (), 0
 
-    # Find games with non-alternate team total lines
-    for market in ttGameMarkets:
-        ttOfferType = market.get('marketType')
-        for k, v in ttOfferType.items():
-            # Get only standard team total lines
-            if k == 'betOfferTypeId' and v == 6:
-                gameID = int(market.get('eventId'))
-                gameMarketID = int(market.get('id'))
+    # ~ Iterate through all games in Dict that should be searched for
+    for gameID, gameInfo in gameDict.items():
+        awayList, homeList = [], []
+        awayMarketList, homeMarketList = None, None
+        # ~ Find corresponding 'markets' in json data to find ID
+        for market in ttGameMarkets:
+            # If that market item is a standard team total line
+            if market.get('marketType').get('betOfferTypeId') == 6:
+                tempTeamAbbr = str(market.get('name').split(':')[0])
 
-                # Now iterate through game IDs that should match
-                for k, v in gameDict.items():
-                    # Make sure that game ids match
-                    if gameID == k:
-                        awayTeam, homeTeam = v['A'], v['H']
-                        print('From GameDict\n', awayTeam, homeTeam)
-                        awayTeamID, homeTeamID = 0, 0
-                        awayTTline, awayTToverOdds, awayTTunderOdds, homeTTline, homeTToverOdds, homeTTunderOdds = 0, 0, 0, 0, 0, 0
-                        # Now find corresponding team total line
-                        for ttLine in ttGameSelections:
-                            # ~ If both IDs match
-                            if gameMarketID == (int(ttLine.get('marketId'))):
-                                # Format the team name
-                                tempTeamAbbr = str(ttLine.get('participants')[0].get('name'))
-                                print(tempTeamAbbr)
-                                if tempTeamAbbr.split(' ')[0] in ['NY', 'LA', 'CHI']:
-                                    tempTeamID = convertNameToID(tempTeamAbbr)
-                                    if tempTeamID == awayTeam:
-                                        awayTeamID = tempTeamID
-                                    elif tempTeamID == homeTeam:
-                                        homeTeamID = tempTeamID
-                                    else:
-                                        print('uh oh, away team ids are not matching in team total odds function')
+                # Format Team ID (if necessary)
+                if tempTeamAbbr.split(' ')[0] in ['NY', 'LA', 'CHI']:
+                    tempTeamID = convertNameToID(tempTeamAbbr)
+                else:
+                    tempTeamID = convertNameToID(tempTeamAbbr.split(' ')[0])
 
-                                else:
-                                    tempTeamID = convertNameToID(tempTeamAbbr.split(' ')[0])
-                                    if tempTeamID == awayTeam:
-                                        awayTeamID = tempTeamID
-                                    elif tempTeamID == homeTeam:
-                                        homeTeamID = tempTeamID
-                                    else:
-                                        print('uh oh, home team ids are not matching in team total odds function')
+                # ~ Check to see if the team found matches the away / home teams
+                if tempTeamID == gameInfo['A']:
+                    awayList.append(market.get('id'))
+                    awayMarketList = market.get('id')
 
-                            # print(gameID, awayTeamID, homeTeamID)
+                elif tempTeamID == gameInfo['H']:
+                    homeList.append(market.get('id'))
+                    homeMarketList = market.get('id')
 
-                            # If formatted ID matches the away team ID in Dict
-                            # if tempTeamID == awayTeam:
-                            #     if ttLine.get('label') == 'Over':
-                            #         awayTTline = Decimal(ttLine.get('points'))
-                            #         awayTToverOdds = ttLine.get('displayOdds').get('american')
+                else:
+                    continue
 
-                            #     elif ttLine.get('label') == 'Under':
-                            #         awayTTunderOdds = ttLine.get('displayOdds').get('american')
+        # ~ If multiple games (with same teams) found, take the first one that's found
+        if len(awayList) > 1 and len(homeList) > 1:
+            awayMarketList = awayList[0]
+            homeMarketList = homeList[0]
 
-                            #     else:
-                            #         print('Uh oh.')
+        awayLine, homeLine, awayOverOdds, awayUnderOdds, homeOverOdds, homeUnderOdds = 0, 0, 0, 0, 0, 0
 
-                            # # If formatted ID matches the home team ID in Dict
-                            # elif tempTeamID == homeTeam:
-                            #     homeTeamID = tempTeamID
-                            #     if ttLine.get('label') == 'Over':
-                            #         homeTTline = Decimal(ttLine.get('points'))
-                            #         homeTToverOdds = ttLine.get('displayOdds').get('american')
-                            #     elif ttLine.get('label') == 'Under':
-                            #         homeTTunderOdds = ttLine.get('displayOdds').get('american')
-                            #     else:
-                            #         print('Uh oh.')
-                            # if i > 2:
-                            #     break
-                    # print(gameID, awayTeamID, homeTeamID, awayTTline, awayTToverOdds, awayTTunderOdds, '\n', homeTTline, homeTToverOdds, homeTTunderOdds)
+        # ~ Ensure that away and home market lists are not empty
+        if awayMarketList is not None or homeMarketList is not None:
+            gameCounter += 1
+            # Find matching marketId and figure out what line is found
+            for gameMarket in ttGameSelections:
+                # If it matches the away market
+                if gameMarket.get('marketId') == awayMarketList:
+                    awayLine = Decimal(gameMarket.get('points'))
+                    if gameMarket.get('label') == 'Over':
+                        tempDecimalOdds = Decimal(gameMarket.get('displayOdds').get('decimal'))
+                        awayOverOdds = convertDecimaltoAmericanOdds(tempDecimalOdds)
+                    elif gameMarket.get('label') == 'Under':
+                        tempDecimalOdds = Decimal(gameMarket.get('displayOdds').get('decimal'))
+                        awayUnderOdds = convertDecimaltoAmericanOdds(tempDecimalOdds)
+                    else:
+                        print('Neither Over or Under found for:', gameID)
+                # If it matches the home market
+                elif gameMarket.get('marketId') == homeMarketList:
+                    homeLine = Decimal(gameMarket.get('points'))
+                    if gameMarket.get('label') == 'Over':
+                        tempDecimalOdds = Decimal(gameMarket.get('displayOdds').get('decimal'))
+                        homeOverOdds = convertDecimaltoAmericanOdds(tempDecimalOdds)
+                    elif gameMarket.get('label') == 'Under':
+                        tempDecimalOdds = Decimal(gameMarket.get('displayOdds').get('decimal'))
+                        homeUnderOdds = convertDecimaltoAmericanOdds(tempDecimalOdds)
+                    else:
+                        print('Neither Over or Under found for:', gameID)
+
+            tempTTTuple = ((gameID, awayLine, awayOverOdds, awayUnderOdds, homeLine, homeOverOdds, homeUnderOdds),)
+            teamTotalTuple += tempTTTuple
+
+    # CONNECT TO THE POSTGRESQL SERVER
+    conn = psycopg2.connect(**db_config)  # type: ignore
+    # CREATE A CURSOR
+    cur = conn.cursor()
+
+    updateTeamTotalSQL = """
+        UPDATE odds
+        SET
+            tt_away_line = %s,
+            tt_away_over_odds = %s,
+            tt_away_under_odds = %s,
+            tt_home_line = %s,
+            tt_home_over_odds = %s,
+            tt_home_under_odds = %s
+        WHERE odds_id = %s;
+    """
+
+    try:
+        update_tuples = [
+            (
+                item[1],  # tt_away_line
+                item[2],  # tt_away_over_odds
+                item[3],  # tt_away_under_odds
+                item[4],  # tt_home_line
+                item[5],  # tt_home_over_odds
+                item[6],  # tt_home_under_odds
+                item[0],  # odds_id
+            )
+            for item in teamTotalTuple
+        ]
+
+        # Executing the SQL statement with the data
+        execute_batch(cur, updateTeamTotalSQL, update_tuples)
+        conn.commit()
+
+    except (Exception, psycopg2.Error) as error:
+        print(f'ERROR IN getTeamTotalOdds() FUNCTION:\n{error}')
+        conn.rollback()
+    finally:
+        if conn is not None:
+            cur.close()
+            conn.close()
+            print(f'[getTeamTotalOdds]: Updated {gameCounter} games with team total odds in odds table.\n')
 
 
 def searchPastGames(searchFromDate=None, searchToDate=None, runPlayers=True):
@@ -1936,7 +2003,7 @@ def getLiveGameScores():
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'Updated {liveGamesCounter} live games scores.')
+            print(f'[updateLiveGameScores] Updated {liveGamesCounter} game live scores.')
 
 
 def getDKGameIDS():
@@ -1997,7 +2064,7 @@ def main():
 
     def userFunctionMenu():
         # Function menu options
-        submenu2_options = ['searchFutureGames()', 'searchPastGames()', 'getGameOdds()', 'getF5Odds()', 'getTeams26ManRoster()', 'getTeamPlayerStats()', 'Back']
+        submenu2_options = ['searchFutureGames()', 'searchPastGames()', 'getGameOdds()', 'getF5Odds()', 'getTeamTotalOdds()', 'getTeams26ManRoster()', 'getTeamPlayerStats()', 'Back']
         submenu2_terminal_menu = TerminalMenu(submenu2_options, title='Run Single Functions Menu')
         while True:
             submenu2_choice = submenu2_terminal_menu.show()
@@ -2023,15 +2090,21 @@ def main():
                 tempDict = getDKGameIDS()
                 getFirstFiveOdds(tempDict)
 
-            # * getTeams26ManRoster()
+            # * getTeamTotalOdds()
             elif submenu2_choice == 4:
+                tempDict = getDKGameIDS()
+                getTeamTotalOdds(tempDict)
+
+            # * getTeams26ManRoster()
+            elif submenu2_choice == 5:
                 userInput = input('Enter a date to search for [YYYY-MM-DD]: ')
                 if userInput == '':
                     getTeams26ManRoster(rnDateString)
                 else:
                     getTeams26ManRoster(userInput)
+
             # * getGamePlayerStats()
-            elif submenu2_choice == 5:
+            elif submenu2_choice == 6:
                 getGamePlayerStats('745881')
 
             # * Back
@@ -2095,6 +2168,7 @@ def main():
             tempDict = getDKGameIDS()
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
+            getTeamTotalOdds(tempDict)
             main_menu_exit = True
 
         elif main_sel == 1:
@@ -2103,6 +2177,7 @@ def main():
             tempDict = getDKGameIDS()
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
+            getTeamTotalOdds(tempDict)
             main_menu_exit = True
 
         # * Update Live Game Scores
