@@ -12,3 +12,5 @@ mlb_data.session.sql
 ruff.toml
 /.ruff_cache
 mlb_backup-4-8.tar
+/helpful_things
+

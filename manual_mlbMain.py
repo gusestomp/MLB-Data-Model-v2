@@ -21,19 +21,19 @@ from db_config import db_config
 
 headers = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15'}
 
-"""
+""" API ENDPOINTS
 - Base MLB API: https://statsapi.mlb.com/api/v1/
     -> Today Schedule: https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1
     -> Date Range Schedule: https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={YYYY-MM-DD}&endDate={YYYY-MM-DD}
     -> Game: https://statsapi.mlb.com/api/v1.1/game/{gameID}/feed/live
     -> Venues: https://statsapi.mlb.com/api/v1/venues
 
+- Template DraftKings API Endpoint Link: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/{categoryID}/subcategories/{sub_categoryID}?format=json
 
-- Default DraftKings API: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/
-- Full Game Lines (493) - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
+- Full Game Lines (Moneyline, Run Line, Total): https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
 - First 5 Innings (729) - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
-- Team Totals () - https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/68210?format=json
-- X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729/subcategories/12859?format=json
+- Team Totals (724) - https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/68210?format=json
+- X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/1626/subcategories/15628?format=json
 """
 
 
@@ -1498,7 +1498,7 @@ def getTeamTotalOdds(gameDict):
     """
     url = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/6821?format=json'
 
-    # Failsafe incase no F5 lines are available
+    # Failsafe incase no team total lines are available
     try:
         with httpx.Client(http2=False) as client:
             ttResponse = client.get(url, headers=headers).json()
@@ -1618,7 +1618,122 @@ def getTeamTotalOdds(gameDict):
         if conn is not None:
             cur.close()
             conn.close()
-            print(f'[getTeamTotalOdds]: Updated {gameCounter} games with team total odds in odds table.\n')
+            print(f'[getTeamTotalOdds]: Updated {gameCounter} games with team total odds in odds table.')
+
+
+def getFirstFiveTeamTotalOdds(gameDict):
+    """ """
+
+    url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/1626/subcategories/15628?format=json'
+
+    # Failsafe incase no f5 team total lines are available
+    try:
+        with httpx.Client(http2=False) as client:
+            response = client.get(url, headers=headers).json()
+    except AttributeError:
+        print('There are no team total lines available right now!')
+        return
+
+    f5TeamTotalTuple = ()
+    idsList = list(gameDict.keys())
+
+    offerCategories = response.get('eventGroup').get('offerCategories')
+    for offerCategory in offerCategories:
+        if offerCategory.get('name') == '1st X Innings':
+            offerSubcategoryDescriptors = offerCategory.get('offerSubcategoryDescriptors')
+            for subCategory in offerSubcategoryDescriptors:
+                if '5' in subCategory.get('name'):
+                    if subCategory.get('offerSubcategory').get('name') == '1st 5 Innings':
+                        # ~ offerSubcategory is a list for each game found on through API
+                        offerSubcategory = subCategory.get('offerSubcategory').get('offers')
+                        for game in offerSubcategory:
+                            jsonGameID = int(game[0].get('eventId'))
+                            for dictID, vals in gameDict.items():
+                                if dictID == jsonGameID:
+                                    # pp.pprint(game)
+                                    gameID, awayID, homeID = dictID, vals['A'], vals['H']
+                                    awayF5TeamTotalLine, awayF5TeamTotalOver, awayF5TeamTotalUnder, homeF5TeamTotalLine, homeF5TeamTotalOver, homeF5TeamTotalUnder = 0, 0, 0, 0, 0, 0
+                                    for gameOffer in game:
+                                        # ~ Select only Team Total Offers
+                                        #! Sketchy!! Could be updated at any given moment and break this function
+                                        if ':' in gameOffer.get('label') and int(gameOffer.get('eventId')) in idsList:
+                                            tempTeamID, underTest, overTest, lineTest = '', 0, 0, 0
+                                            overUnderMarkets = gameOffer.get('outcomes')
+
+                                            # Get Team ID and format (if necessary)
+                                            tempTeamAbbr = gameOffer.get('label').split(':')[0]
+                                            if tempTeamAbbr.split(' ')[0] in ['NY', 'LA', 'CHI']:
+                                                tempTeamID = convertNameToID(tempTeamAbbr)
+                                            else:
+                                                tempTeamID = convertNameToID(tempTeamAbbr.split(' ')[0])
+
+                                            # Search between over and under data for each given game
+                                            for side in overUnderMarkets:
+                                                tempDecimalOdds = Decimal(side.get('oddsDecimal'))
+                                                testOdds = convertDecimaltoAmericanOdds(tempDecimalOdds)
+                                                lineTest = side.get('line')
+                                                if side.get('label') == 'Over':
+                                                    overTest = testOdds
+                                                else:
+                                                    underTest = testOdds
+
+                                            # Determine if away or home team in given game
+                                            if tempTeamID == awayID:
+                                                awayF5TeamTotalLine, awayF5TeamTotalOver, awayF5TeamTotalUnder = lineTest, overTest, underTest
+                                            elif tempTeamID == homeID:
+                                                homeF5TeamTotalLine, homeF5TeamTotalOver, homeF5TeamTotalUnder = lineTest, overTest, underTest
+                                            else:
+                                                print('oooh something went wrong getting F5 team totals..')
+                                    tempTuple = ((gameID, awayF5TeamTotalLine, awayF5TeamTotalOver, awayF5TeamTotalUnder, homeF5TeamTotalLine, homeF5TeamTotalOver, homeF5TeamTotalUnder),)
+                                    f5TeamTotalTuple += tempTuple
+
+    updateLen = len(f5TeamTotalTuple)
+    if len(gameDict) != updateLen:
+        print('Dict Length != Tuple Length')
+
+    # CONNECT TO THE POSTGRESQL SERVER
+    conn = psycopg2.connect(**db_config)  # type: ignore
+    # CREATE A CURSOR
+    cur = conn.cursor()
+
+    updateF5TeamTotalSQL = """
+        UPDATE odds
+        SET
+            f5_tt_away_line = %s,
+            f5_tt_away_over_odds = %s,
+            f5_tt_away_under_odds = %s,
+            f5_tt_home_line = %s,
+            f5_tt_home_over_odds = %s,
+            f5_tt_home_under_odds = %s
+        WHERE odds_id = %s;
+    """
+
+    try:
+        update_tuples = [
+            (
+                item[1],  # f5_tt_away_line
+                item[2],  # f5_tt_away_over_odds
+                item[3],  # f5_tt_away_under_odds
+                item[4],  # f5_tt_home_line
+                item[5],  # f5_tt_home_over_odds
+                item[6],  # f5_tt_home_under_odds
+                item[0],  # odds_id
+            )
+            for item in f5TeamTotalTuple
+        ]
+
+        # Executing the SQL statement with the data
+        execute_batch(cur, updateF5TeamTotalSQL, update_tuples)
+        conn.commit()
+
+    except (Exception, psycopg2.Error) as error:
+        print(f'ERROR IN getFirstFiveTeamTotalOdds() FUNCTION:\n{error}')
+        conn.rollback()
+    finally:
+        if conn is not None:
+            cur.close()
+            conn.close()
+            print(f'[getFirstFiveTeamTotalOdds]: Updated {updateLen} games with F5 team total odds in odds table.')
 
 
 def searchPastGames(searchFromDate=None, searchToDate=None, runPlayers=True):
@@ -2148,7 +2263,7 @@ def main():
         'Advanced Previous Game Search',
         'Get Future Game Odds',
         'Show Functions Menu',
-        'Test getTeamTotal Function!',
+        'Test getFirstFiveTeamTotalOdds Function!',
         'Quit',
     ]
     main_menu_exit = False
@@ -2169,6 +2284,7 @@ def main():
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
             getTeamTotalOdds(tempDict)
+            getFirstFiveTeamTotalOdds(tempDict)
             main_menu_exit = True
 
         elif main_sel == 1:
@@ -2178,6 +2294,7 @@ def main():
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
             getTeamTotalOdds(tempDict)
+            getFirstFiveTeamTotalOdds(tempDict)
             main_menu_exit = True
 
         # * Update Live Game Scores
@@ -2195,6 +2312,8 @@ def main():
             tempDict = getDKGameIDS()
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
+            getTeamTotalOdds(tempDict)
+            getFirstFiveTeamTotalOdds(tempDict)
 
         # * Single Functions Menu
         elif main_sel == 5:
@@ -2203,7 +2322,7 @@ def main():
 
         elif main_sel == 6:
             tempDict = getDKGameIDS()
-            getTeamTotalOdds(tempDict)
+            getFirstFiveTeamTotalOdds(tempDict)
             main_menu_exit = True
 
         # * Quit
