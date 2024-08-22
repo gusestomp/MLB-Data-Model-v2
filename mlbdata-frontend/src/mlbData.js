@@ -2,8 +2,8 @@
 
 import React, { useState, useEffect } from "react";
 import { Container, Row, Col, Card } from "react-bootstrap";
-// import "./styles/HomePage.css";
-import "./styles/test.css";
+import "./styles/GameMatchups.css";
+// import { useNavigate } from "react-router-dom";
 
 const GameCard = ({ game }) => {
   const convertTo12HourFormat = (time) => {
@@ -330,7 +330,7 @@ const GameCard = ({ game }) => {
   };
 
   return (
-    <Col lg={4} md={6} sm={12} xs={12}>
+    <Col lg={4} md={6} sm={12}>
       <Card className="col-md-auto">
         {/* <p className="test25"></p>
         <p className="test50"></p>

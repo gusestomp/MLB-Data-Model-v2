@@ -1,5 +1,7 @@
+/* src/styles/GameMatchups.css */
+
 .card {
-  margin: 10px 2px;
+  margin: 5px 0px;
   min-height: 396px;
 }
 
@@ -119,14 +121,14 @@
 }
 
 .spread-text-display {
-  font-weight: 600;
+  font-weight: 550;
   font-size: 15px;
 }
 
 .odds-type-header {
   font-weight: 600;
   font-size: 15.25px;
-  padding: 5px 10px;
+  padding: 5px 5px;
   color: #4a4647;
   margin: 0px;
 }
@@ -162,7 +164,6 @@
 /* 
   -- Box Score Table
 */
-
 .innings-data-table {
   display: table;
   width: 97%;

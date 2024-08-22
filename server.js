@@ -131,7 +131,24 @@ ORDER BY g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver' ASC;
   }
 });
 
-app.get("/api/pitchers", async (req, res) => {});
+app.get("/api/pitchers", async (req, res) => {
+  const client = new Client(db_config);
+  try {
+    await client.connect();
+
+    const query = `
+      SELECT * FROM players;
+    `;
+
+    const result = await client.query(query);
+    res.json(result.rows);
+  } catch (error) {
+    console.error("Error fetching players!\n", error);
+    res.status(500).json({ error: "Error fetching players" });
+  } finally {
+    await client.end();
+  }
+});
 
 // THIS STARTS THE SERVER ON PORT 4000
 const PORT = process.env.PORT || 4000;

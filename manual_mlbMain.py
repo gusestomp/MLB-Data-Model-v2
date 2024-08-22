@@ -22,18 +22,17 @@ from db_config import db_config
 headers = {'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4.1 Safari/605.1.15'}
 
 """ API ENDPOINTS
-- Base MLB API: https://statsapi.mlb.com/api/v1/
+=> Base MLB API: https://statsapi.mlb.com/api/v1/
     -> Today Schedule: https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1
     -> Date Range Schedule: https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={YYYY-MM-DD}&endDate={YYYY-MM-DD}
     -> Game: https://statsapi.mlb.com/api/v1.1/game/{gameID}/feed/live
     -> Venues: https://statsapi.mlb.com/api/v1/venues
 
-- Template DraftKings API Endpoint Link: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/{categoryID}/subcategories/{sub_categoryID}?format=json
-
-- Full Game Lines (Moneyline, Run Line, Total): https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
-- First 5 Innings (729) - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
-- Team Totals (724) - https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/68210?format=json
-- X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/1626/subcategories/15628?format=json
+=> Template DraftKings API Endpoint Link: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/{categoryID}/subcategories/{sub_categoryID}?format=json
+    -> Full Game Lines (Moneyline, Run Line, Total): https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240?format=json
+    -> First 5 Innings (729) - Moneyline, Run Line, Total: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/729?format=json
+    -> Team Totals (724) - https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/68210?format=json
+    -> X Inning - Team Totals: https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/1626/subcategories/15628?format=json
 """
 
 
@@ -300,13 +299,12 @@ def getGamePlayerStats(gameID):
         r.get('liveData').get('boxscore').get('teams').get('home').get('players'),
     )
 
-    # -- iterate through all of the away players in the json
+    # => AWAY TEAM PLAYERS
     for awayID, awayVals in awayD.items():
         awayID = int(awayID.strip('ID'))
-        # [AWAY] PITCHERS
+        # -> [AWAY] PITCHERS
         if awayID in pitchersList:
             awayPStats = awayVals.get('stats').get('pitching')
-            #! FIGURE OUT PLAYER POSITIONS
             primary_pos, secondary_pos, tertiary_pos = None, None, None
             awayPos = awayVals.get('allPositions')
             for i, pos in enumerate(awayPos):
@@ -317,6 +315,8 @@ def getGamePlayerStats(gameID):
                     secondary_pos = tempPos
                 elif i == 2:
                     tertiary_pos = tempPos
+                else:
+                    print('I think {awayID} played too many positions in game: {gameID}')
 
             (
                 innings_pitched,
@@ -396,7 +396,7 @@ def getGamePlayerStats(gameID):
                 if k == 'completeGames' and v == 1:
                     complete_game = True
 
-            tempTuple = (
+            awayPitcherTuple = (
                 (
                     gameID,
                     awayID,
@@ -429,10 +429,10 @@ def getGamePlayerStats(gameID):
                     tertiary_pos,
                 ),
             )
-            allPitcherTuple += tempTuple
+            allPitcherTuple += awayPitcherTuple
             pitchersCount += 1
 
-        # [AWAY] BATTERS
+        # -> [AWAY] BATTERS
         if awayID in battersList:
             awayBStats = awayVals.get('stats').get('batting')
 
@@ -447,6 +447,8 @@ def getGamePlayerStats(gameID):
                     secondary_pos = tempPos
                 elif i == 2:
                     tertiary_pos = tempPos
+                else:
+                    print('I think {awayID} played too many positions in game: {gameID}')
 
             (
                 plate_appearances,
@@ -507,7 +509,7 @@ def getGamePlayerStats(gameID):
                 elif k == 'groundIntoDoublePlay':
                     gidp = int(v)
 
-            tempTuple = (
+            awayBatterTuple = (
                 (
                     gameID,
                     awayID,
@@ -534,16 +536,15 @@ def getGamePlayerStats(gameID):
                     tertiary_pos,
                 ),
             )
-            allBatterTuple += tempTuple
+            allBatterTuple += awayBatterTuple
             battersCount += 1
 
-    # -- iterate through all of the home players in the json
+    # => HOME TEAM PLAYERS
     for homeID, homeVals in homeD.items():
         homeID = int(homeID.strip('ID'))
-        # [HOME] PITCHERS
+        # -> [HOME] PITCHERS
         if homeID in pitchersList:
             homePStats = homeVals.get('stats').get('pitching')
-
             primary_pos, secondary_pos, tertiary_pos = None, None, None
             homePos = homeVals.get('allPositions')
             for i, pos in enumerate(homePos):
@@ -554,6 +555,8 @@ def getGamePlayerStats(gameID):
                     secondary_pos = tempPos
                 elif i == 2:
                     tertiary_pos = tempPos
+                else:
+                    print('I think {awayID} played too many positions in game: {gameID}')
 
             (
                 innings_pitched,
@@ -633,7 +636,7 @@ def getGamePlayerStats(gameID):
                 if k == 'completeGames' and v == 1:
                     complete_game = True
 
-            tempTuple = (
+            homePitcherTuple = (
                 (
                     gameID,
                     homeID,
@@ -666,13 +669,12 @@ def getGamePlayerStats(gameID):
                     tertiary_pos,
                 ),
             )
-            allPitcherTuple += tempTuple
+            allPitcherTuple += homePitcherTuple
             pitchersCount += 1
 
-        # [HOME] BATTERS
+        # -> [HOME] BATTERS
         if homeID in battersList:
             homeBStats = homeVals.get('stats').get('batting')
-            #! FIGURE OUT PLAYER POSITIONS
             primary_pos, secondary_pos, tertiary_pos = None, None, None
             # Get all positions player played
             homePos = homeVals.get('allPositions')
@@ -684,6 +686,8 @@ def getGamePlayerStats(gameID):
                     secondary_pos = tempPos
                 elif i == 2:
                     tertiary_pos = tempPos
+                else:
+                    print('I think {awayID} played too many positions in game: {gameID}')
 
             (
                 plate_appearances,
@@ -706,7 +710,6 @@ def getGamePlayerStats(gameID):
                 gidp,
             ) = 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
 
-            # [HOME] BATTERS
             for k, v in homeBStats.items():
                 if k == 'plateAppearances':
                     plate_appearances = int(v)
@@ -745,7 +748,7 @@ def getGamePlayerStats(gameID):
                 elif k == 'groundIntoDoublePlay':
                     gidp = int(v)
 
-            tempTuple = (
+            homeBatterTuple = (
                 (
                     gameID,
                     homeID,
@@ -772,7 +775,7 @@ def getGamePlayerStats(gameID):
                     tertiary_pos,
                 ),
             )
-            allBatterTuple += tempTuple
+            allBatterTuple += homeBatterTuple
             battersCount += 1
 
     # Ensure that all players and their stats have been accounted for
@@ -1496,6 +1499,7 @@ def getTeamTotalOdds(gameDict):
 
     Returns: None
     """
+
     url = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/724/subcategories/6821?format=json'
 
     # Failsafe incase no team total lines are available
@@ -1622,7 +1626,14 @@ def getTeamTotalOdds(gameDict):
 
 
 def getFirstFiveTeamTotalOdds(gameDict):
-    """ """
+    """
+    A function that retrieves F5 team total odds from a specified URL and processes the data to extract away and home f5 team total odds for each game.
+    The function connects to a PostgreSQL server to update the odds table with the extracted data.
+
+    Parameters: gameDict (dict): A dictionary containing the game IDs and their corresponding team information.
+
+    Returns: None
+    """
 
     url = 'https://sportsbook-nash-usco.draftkings.com/sites/US-CO-SB/api/v5/eventgroups/84240/categories/1626/subcategories/15628?format=json'
 
@@ -1635,7 +1646,7 @@ def getFirstFiveTeamTotalOdds(gameDict):
         return
 
     f5TeamTotalTuple = ()
-    idsList = list(gameDict.keys())
+    idsList, idsListLen = list(gameDict.keys()), len(gameDict)
 
     offerCategories = response.get('eventGroup').get('offerCategories')
     for offerCategory in offerCategories:
@@ -1688,8 +1699,8 @@ def getFirstFiveTeamTotalOdds(gameDict):
                                     f5TeamTotalTuple += tempTuple
 
     updateLen = len(f5TeamTotalTuple)
-    if len(gameDict) != updateLen:
-        print('Dict Length != Tuple Length')
+    # if len(gameDict) != updateLen:
+    #     print(f'Hmmm something is amiss!    Dict Length {idsListLen} != Tuple Length {updateLen}')
 
     # CONNECT TO THE POSTGRESQL SERVER
     conn = psycopg2.connect(**db_config)  # type: ignore
@@ -1743,6 +1754,7 @@ def searchPastGames(searchFromDate=None, searchToDate=None, runPlayers=True):
     Parameters:
         searchFromDate (str): The starting date of the search range in the format 'YYYY-MM-DD'. Default is None.
         searchToDate (str): The ending date of the search range in the format 'YYYY-MM-DD'. Default is None.
+        runPlayers (bool): Determines if the function will retrieve players data. Default is True (Yes).
 
     Returns: None
     """
@@ -1938,7 +1950,7 @@ def updateGameStatus(gameID, gameStatus='P'):
             conn.close()
 
 
-def searchFutureGame():
+def prepareFutureOdds():
     """
     Retrieves upcoming games from MLB api, matches each game with corresponding DraftKings ID and inserts into 'odds' table
 
@@ -1952,7 +1964,7 @@ def searchFutureGame():
     dupeGames, numGames, matchingNumGames, bookmakerID, gameOddsTuple, gameVenueStatusTuple = 0, 0, 0, 'draftkings', (), ()
     gamesLive = False
 
-    #  helper function: retrieves all upcoming DK game IDs (games not yet started)
+    # helper function: retrieves all upcoming DK game IDs (games not yet started)
     dkGameDict = getDKGameIDS()
 
     response = rq.request('GET', url).json()
@@ -1963,7 +1975,7 @@ def searchFutureGame():
         for game in allGames:
             # Ensure that the game (on mlb) contains data
             if game.get('gamePk') is not None and game.get('link') is not None:
-                # If a given game is scheduled
+                # -> If game status is 'Scheduled'
                 if game.get('status').get('statusCode') == 'S':
                     numGames += 1
                     # GET DATA FROM THE MLB TO BE INSERTED INTO THE 'odds' DATABASE
@@ -1999,18 +2011,18 @@ def searchFutureGame():
 
                                 # print(f'{DK_ID_dict[0]} vs {DK_ID_dict[1]}\n{scheduledGameTimeUTC.date()} vs {DK_ID_dict[2].date()}\nDK ID: {dkGameID}\nMLB ID: {mlbGameID}\n')
 
-                # Game is over (F/Final | O/Over)
+                # -> If game status is finished (F/Final | O/Over)
                 elif game.get('status').get('statusCode') == 'F' or game.get('status').get('statusCode') == 'O':
                     mlbGameID = int(game.get('gamePk'))
                     # print(f'STATUS [F] -- GAME IS OVER {mlbGameID}')
 
-                # Game is live (I/In Progress | P/Preview)
+                # -> If game status is live (I/In Progress | P/Preview)
                 elif game.get('status').get('statusCode') == 'I' or game.get('status').get('statusCode') == 'P' or game.get('status').get('statusCode') == 'PW':
                     mlbGameID = int(game.get('gamePk'))
                     gamesLive = True
                     # print(f'STATUS [I] -- GAME IS IN PROGRESS / LIVE {mlbGameID}')
 
-                # If a given game is delayed
+                # -> If game status is delayed
                 elif game.get('status').get('statusCode') == 'DR' or game.get('status').get('statusCode') == 'P':
                     gameID = int(game.get('gamePk'))
                     venueID = int(game.get('venue').get('id'))
@@ -2018,7 +2030,7 @@ def searchFutureGame():
                     print(f'{gameID} delayed due to {delayReason}')
 
                     tempTuple = ((gameID, venueID, 'P'),)
-
+                # -> If game status is unknown
                 else:
                     futureStatus = game.get('status').get('statusCode')
                     print(f'Game status in getFutureGames function is non-standard: {futureStatus}')
@@ -2061,11 +2073,11 @@ def searchFutureGame():
             cur.close()
             conn.close()
             if gamesLive is True:
-                getLiveGameScores()
+                updateLiveGameScores()
             # print(f'[searchFutureGame()]: Matched {matchingNumGames} IDs together. {dupeGames} dupe games.')
 
 
-def getLiveGameScores():
+def updateLiveGameScores():
     """
     Fetches live game scores from the MLB API and updates the 'games' with corresponding data.
 
@@ -2085,6 +2097,7 @@ def getLiveGameScores():
         gameID, awayRuns, homeRuns = 0, 0, 0
         daGames = thing.get('games')
         for i in daGames:
+            # ~ If game status is Live || I - In Progress
             if i.get('status').get('statusCode') == 'I':
                 liveGamesCounter += 1
                 awayRuns = int(i.get('teams').get('away').get('score'))
@@ -2093,7 +2106,7 @@ def getLiveGameScores():
                 gameID = int(i.get('gamePk'))
                 liveGameList.append((awayRuns, homeRuns, gameStatus, gameID))
 
-    # CONNECT TO THE POSTGRESQL SERVER
+    # Connect to PostgreSQL database
     conn = psycopg2.connect(**db_config)  # type: ignore
     # CREATE A CURSOR
     cur = conn.cursor()
@@ -2167,7 +2180,7 @@ def getDKGameIDS():
 
 
 def main():
-    # rightNow = dt.today()
+    rightNow = dt.today()
     rightNow = dt.now()
     yesterdayDate = rightNow - timedelta(days=1)
 
@@ -2185,7 +2198,7 @@ def main():
             submenu2_choice = submenu2_terminal_menu.show()
             # * searchFutureGames()
             if submenu2_choice == 0:
-                searchFutureGame()
+                prepareFutureOdds()
 
             # * searchPastGames(userInput)
             elif submenu2_choice == 1:
@@ -2257,13 +2270,13 @@ def main():
 
     main_menu_title = '  MLB Main Menu.\n  Press Q or Esc to quit. \n'
     main_menu_items = [
-        'Run everything at once',
-        'Run only Games-Related for Today',
+        'Run everything!',
+        'Run everything! (No Players)',
         'Update Live Game Scores',
+        'Get Upcoming Game Odds',
         'Advanced Previous Game Search',
-        'Get Future Game Odds',
         'Show Functions Menu',
-        'Test getFirstFiveTeamTotalOdds Function!',
+        'Test getPlayerStats Function!',
         'Quit',
     ]
     main_menu_exit = False
@@ -2279,7 +2292,7 @@ def main():
         # * Run everything at once
         if main_sel == 0:
             searchPastGames(yestDateString, rnDateString)
-            searchFutureGame()
+            prepareFutureOdds()
             tempDict = getDKGameIDS()
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
@@ -2289,7 +2302,7 @@ def main():
 
         elif main_sel == 1:
             searchPastGames('t', None, False)
-            searchFutureGame()
+            prepareFutureOdds()
             tempDict = getDKGameIDS()
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
@@ -2299,21 +2312,21 @@ def main():
 
         # * Update Live Game Scores
         elif main_sel == 2:
-            getLiveGameScores()
+            updateLiveGameScores()
             main_menu_exit = True
 
-        # * Advanced Previous Game Search
-        elif main_sel == 3:
-            PreviousGameSearchMenu()
-
         # * Get Future Game Odds
-        elif main_sel == 4:
-            searchFutureGame()
+        elif main_sel == 3:
+            prepareFutureOdds()
             tempDict = getDKGameIDS()
             getFullGameOdds(tempDict)
             getFirstFiveOdds(tempDict)
             getTeamTotalOdds(tempDict)
             getFirstFiveTeamTotalOdds(tempDict)
+
+        # * Advanced Previous Game Search
+        elif main_sel == 4:
+            PreviousGameSearchMenu()
 
         # * Single Functions Menu
         elif main_sel == 5:
@@ -2321,9 +2334,7 @@ def main():
             main_menu_exit = True
 
         elif main_sel == 6:
-            tempDict = getDKGameIDS()
-            getFirstFiveTeamTotalOdds(tempDict)
-            main_menu_exit = True
+            getGamePlayerStats('745881')
 
         # * Quit
         elif main_sel == 7 or main_sel is None:

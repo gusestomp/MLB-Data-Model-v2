@@ -10,6 +10,8 @@ import TeamsPage from "./pages/StandingsPage";
 import PlayersPage from "./pages/PlayersPage";
 import ContactPage from "./pages/ContactPage";
 
+// import GameDetailPage from "./pages/GameDetailPage";
+
 const App = () => {
   return (
     <Router>
@@ -17,6 +19,7 @@ const App = () => {
       <div className="main-content">
         <Routes>
           <Route path="/" element={<HomePage />} />
+          {/* <Route path="/game/:gameID" element={<GameDetailPage />} /> */}
           <Route path="/about" element={<AboutPage />} />
           <Route path="/teams" element={<TeamsPage />} />
           <Route path="/players" element={<PlayersPage />} />

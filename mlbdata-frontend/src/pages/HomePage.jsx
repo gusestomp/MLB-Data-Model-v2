@@ -2,8 +2,7 @@
 
 import React, { useState } from "react";
 import MLBData from "../mlbData.js";
-// import "../styles/HomePage.css";
-import "../styles/test.css";
+import "../styles/GameMatchups.css";
 
 const HomePage = () => {
   const getCurrentDateInLocalTimezone = () => {

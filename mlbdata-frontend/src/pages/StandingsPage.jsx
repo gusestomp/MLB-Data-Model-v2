@@ -1,6 +1,7 @@
 // src/pages/StandingsPage.jsx
 
 import React, { useState, useEffect } from "react";
+import { useParams } from "react-router-dom";
 import "../styles/StandingsPage.css";
 
 const StandingsPage = () => {
@@ -91,7 +92,9 @@ const StandingsPage = () => {
           <tbody>
             {sortedTeams(teams, sortConfig).map((team) => (
               <tr key={team.team_id}>
-                <td>{team.team_name}</td>
+                <Link to={`/teams/${team.team_id}`}>
+                  <td>{team.team_name}</td>
+                </Link>
                 <td>{team.wins}</td>
                 <td>{team.losses}</td>
               </tr>
