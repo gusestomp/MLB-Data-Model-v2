@@ -47,8 +47,9 @@
 .matchup-holder {
   display: flex;
   justify-content: center;
-  border: 5px double black;
+  border: 5px ridge black;
   margin: 5px 0;
+  background-origin: border-box;
 }
 
 .versus {
@@ -57,10 +58,12 @@
   font-weight: 550;
   text-align: center;
   align-self: center;
+  color: white;
 }
 
 .away-team,
 .home-team {
+  color: white;
   font-size: 44px;
   font-weight: 650;
   min-width: 105px;
@@ -189,7 +192,7 @@
 
 .innings-data-cell:hover {
   background-color: gray;
-  cursor: pointer;
+  cursor: default;
 }
 
 .innings-data-header {
@@ -215,6 +218,19 @@
 
 .runline-oops {
   max-width: 90px;
+}
+
+.recap-holder {
+  display: flexbox;
+  width: 100%;
+  margin: 5px 0;
+  align-items: center;
+}
+
+.game-odds-recap {
+  text-align: center;
+  font-size: 16px;
+  margin: 5px 0;
 }
 
 .test50 {

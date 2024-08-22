@@ -24,7 +24,7 @@ const GameCard = ({ game }) => {
   };
 
   const renderAwayOddsData = () => {
-    // ~ If both ML and Runline odds are found
+    // -> If both ML and Runline odds are found
     if (
       game.moneyline_away !== null &&
       game.moneyline_home !== null &&
@@ -51,7 +51,7 @@ const GameCard = ({ game }) => {
           </div>
         </div>
       );
-    // ~ If only ML odds are found
+    // -> If only ML odds are found
     else if (
       game.moneyline_away !== null &&
       game.moneyline_home !== null &&
@@ -71,7 +71,7 @@ const GameCard = ({ game }) => {
           </div>
         </div>
       );
-    // ~If only Runline odds are found
+    // -> If only Runline odds are found
     else if (
       game.moneyline_away === null &&
       game.moneyline_home === null &&
@@ -95,7 +95,7 @@ const GameCard = ({ game }) => {
           </div>
         </div>
       );
-    // ~ There are no betting lines available
+    // -> There are no betting lines available
     else
       return (
         <div className="complete-oops">
@@ -106,7 +106,7 @@ const GameCard = ({ game }) => {
   };
 
   const renderHomeOddsData = () => {
-    // ~ If both ML and Runline odds are found
+    // -> If both ML and Runline odds are found
     if (
       game.moneyline_home !== null &&
       game.moneyline_home !== null &&
@@ -133,7 +133,7 @@ const GameCard = ({ game }) => {
           </div>
         </div>
       );
-    // ~ If only ML odds are found
+    // -> If only ML odds are found
     else if (
       game.moneyline_home !== null &&
       game.moneyline_home !== null &&
@@ -153,7 +153,7 @@ const GameCard = ({ game }) => {
           </div>
         </div>
       );
-    // ~ If only Runline odds are found
+    // -> If only Runline odds are found
     else if (
       game.moneyline_home === null &&
       game.moneyline_home === null &&
@@ -177,7 +177,7 @@ const GameCard = ({ game }) => {
           </div>
         </div>
       );
-    // ~ There are no betting lines available
+    // -> There are no betting lines available
     else
       return (
         <div className="complete-oops">
@@ -187,6 +187,7 @@ const GameCard = ({ game }) => {
   };
 
   const renderOverUnderData = () => {
+    // -> If game totals odds are found
     if (game.over_under !== null)
       return (
         <div className="over-under-group">
@@ -271,9 +272,161 @@ const GameCard = ({ game }) => {
     );
   };
 
+  const getFinalOverUnder = () => {
+    if (game.game_status === "F") {
+      // -> Check if odds are available for given game
+      if (
+        game.over_under === null ||
+        game.over_odds === null ||
+        game.under_odds === null
+      ) {
+        return null;
+      }
+      const underWinner =
+        game.away_runs_scored + game.home_runs_scored < game.over_under;
+      const overWinner =
+        game.away_runs_scored + game.home_runs_scored > game.over_under;
+      const pushWinner =
+        game.away_runs_scored + game.home_runs_scored == game.over_under;
+
+      // -> If game total goes under
+      if (underWinner) {
+        const awayOutcome = game.under_odds > 0 ? "unlikely" : "easily";
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              <strong>u{game.over_under}</strong> @{" "}
+              <strong>{formatOtherOdds(game.under_odds)}</strong> {awayOutcome}{" "}
+              hits!
+            </h5>
+          </>
+        );
+      }
+      // -> If game total goes over
+      else if (overWinner) {
+        const homeOutcome = game.over_odds > 0 ? "unlikely" : "easily";
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              <strong>o{game.over_under}</strong> @{" "}
+              <strong>{formatOtherOdds(game.over_odds)}</strong> {homeOutcome}{" "}
+              hits!
+            </h5>
+          </>
+        );
+      }
+      // -> If game total pushes
+      else if (pushWinner) {
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              O/U: <strong>{game.over_under}</strong> pushed.
+            </h5>
+          </>
+        );
+      } else return null;
+    }
+  };
+
+  const getFinalMoneyline = () => {
+    if (game.game_status === "F") {
+      const awayGameWinner = game.away_runs_scored > game.home_runs_scored;
+      const homeGameWinner = game.away_runs_scored < game.home_runs_scored;
+      // -> If away team wins
+      if (awayGameWinner) {
+        if (game.moneyline_away === null) {
+          return (
+            <>
+              <h5 className="game-odds-recap">
+                <strong>{game.away_team_abbreviation}</strong> wins on the road
+              </h5>
+            </>
+          );
+        }
+        const awayOutcome = game.moneyline_away > 0 ? "dogs" : "favorites";
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              <strong>{game.away_team_abbreviation}</strong> wins on the road as{" "}
+              {formatOtherOdds(game.moneyline_away)} {awayOutcome}!
+            </h5>
+          </>
+        );
+      }
+      // -> If home team wins
+      else if (homeGameWinner) {
+        if (game.moneyline_home === null) {
+          return (
+            <>
+              <h5 className="game-odds-recap">
+                <strong>{game.home_team_abbreviation}</strong> win at home
+              </h5>
+            </>
+          );
+        }
+        const homeOutcome = game.moneyline_home > 0 ? "dogs" : "favorites";
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              <strong>{game.home_team_abbreviation}</strong> wins at home as{" "}
+              {formatOtherOdds(game.moneyline_home)} {homeOutcome}!
+            </h5>
+          </>
+        );
+      } else {
+        return null;
+      }
+    }
+  };
+
+  const getFinalRunline = () => {
+    if (game.game_status === "F") {
+      const awaySpreadFavorite = game.spread_away < 0;
+      const homeSpreadFavorite = game.spread_home < 0;
+
+      const awaySpreadWinner =
+        game.away_runs_scored - game.home_runs_scored >= 2;
+      const homeSpreadWinner =
+        game.home_runs_scored - game.away_runs_scored >= 2;
+
+      // -> If away team wins and covers the spread
+      if (awaySpreadFavorite && awaySpreadWinner) {
+        if (game.spread_away === null || game.spread_away_odds === null) {
+          return null;
+        }
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              <strong>{game.away_team_abbreviation}</strong> cashes the{" "}
+              <strong>{game.spread_away}</strong> run line at{" "}
+              <strong>{formatOtherOdds(game.spread_away_odds)}</strong>
+            </h5>
+          </>
+        );
+      }
+      // -> If home team wins and covers the spread
+      else if (homeSpreadFavorite && homeSpreadWinner) {
+        if (game.spread_home === null || game.spread_home_odds === null) {
+          return null;
+        }
+        return (
+          <>
+            <h5 className="game-odds-recap">
+              <strong>{game.home_team_abbreviation}</strong> cashes the{" "}
+              <strong>{game.spread_home}</strong> run line at{" "}
+              <strong>{formatOtherOdds(game.spread_home_odds)}</strong>
+            </h5>
+          </>
+        );
+      } else {
+        return null;
+      }
+    }
+  };
+
   const renderGameInfo = () => {
     switch (game.game_status) {
-      // ~ SCHEDULED GAMES (NOT STARTED)
+      // => SCHEDULED GAMES (NOT STARTED)
       case "S":
         return (
           <>
@@ -288,7 +441,7 @@ const GameCard = ({ game }) => {
           </>
         );
 
-      // ~ IN PROGRESS / LIVE GAMES
+      // => IN PROGRESS / LIVE GAMES
       case "L":
         return (
           <>
@@ -300,7 +453,7 @@ const GameCard = ({ game }) => {
           </>
         );
 
-      // ~ POSTPONED GAMES
+      // => POSTPONED GAMES
       case "P":
         return (
           <>
@@ -311,7 +464,7 @@ const GameCard = ({ game }) => {
           </>
         );
 
-      // ~ COMPLETED / FINAL GAMES
+      // => COMPLETED / FINAL GAMES
       case "F":
         return (
           <>
@@ -319,6 +472,11 @@ const GameCard = ({ game }) => {
               <div className="away-final-score">{game.away_runs_scored}</div>
               <div className="final-dec">F/{game.total_innings}</div>
               <div className="home-final-score">{game.home_runs_scored}</div>
+            </div>
+            <div className="recap-holder">
+              {getFinalMoneyline()}
+              {getFinalOverUnder()}
+              {getFinalRunline()}
             </div>
             {renderInningsData()}
           </>
@@ -341,7 +499,12 @@ const GameCard = ({ game }) => {
           <div className="game-time">
             {convertTo12HourFormat(game.local_scheduled_time)}
           </div>
-          <div className="matchup-holder">
+          <div
+            className="matchup-holder"
+            style={{
+              background: `linear-gradient(90deg, ${game.away_team_primary_color}, ${game.home_team_primary_color})`,
+            }}
+          >
             <div className="away-team vt323-regular">
               {game.away_team_abbreviation}
             </div>
@@ -370,7 +533,8 @@ function MLBData({ selectedDate }) {
           throw new Error("Failed to fetch data from the server");
         }
         const jsonData = await response.json();
-        console.log("Fetched data:", jsonData); // Debug: log the fetched data
+        // Debug: log the fetched data
+        console.log("Fetched data:", jsonData);
         setData(jsonData.rows);
       } catch (error) {
         console.error("Error fetching data:", error);

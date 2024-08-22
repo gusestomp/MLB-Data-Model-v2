@@ -73,53 +73,65 @@ app.get("/api/games", async (req, res) => {
   try {
     await client.connect();
     const query = `
-      SELECT g.game_id,
-       o.odds_id,
-       g.game_status,
-       TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'YYYY-MM-DD') AS local_scheduled_date,
-       TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'HH24:MI:SS') AS local_scheduled_time,
-       home_team.abbreviation                                                                   AS home_team_abbreviation,
-       away_team.abbreviation                                                                   AS away_team_abbreviation,
-       v.venue_id,
-       v.venue_name,
-       g.away_runs_scored,
-       g.home_runs_scored,
-       o.moneyline_away,
-       o.moneyline_home,
-       o.over_under,
-       o.over_odds,
-       o.under_odds,
-       o.spread_away,
-       o.spread_away_odds,
-       o.spread_home,
-       o.spread_home_odds,
-       COUNT(b.inning_number) AS total_innings,
-       JSON_AGG(
-								       JSON_BUILD_OBJECT(
-																       'inning_number', b.inning_number,
-																       'home_team_runs', b.home_team_runs,
-																       'away_team_runs', b.away_team_runs,
-																       'home_team_hits', b.home_team_hits,
-																       'away_team_hits', b.away_team_hits,
-																       'home_team_errors', b.home_team_errors,
-																       'away_team_errors', b.away_team_errors,
-																       'home_left_on_base', b.home_left_on_base,
-																       'away_left_on_base', b.away_left_on_base
-								       ) ORDER BY b.inning_number
-       )                                                                                        AS innings_data
-FROM games g
-	     JOIN teams home_team ON g.home_team_id = home_team.team_id
-	     JOIN teams away_team ON g.away_team_id = away_team.team_id
-	     JOIN venues v ON g.venue_id = v.venue_id
-	     LEFT JOIN odds o ON g.game_id = o.game_id
-	     LEFT JOIN box_scores b ON g.game_id = b.game_id
-WHERE DATE(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver') = $1
-GROUP BY g.game_id, o.odds_id, g.game_status, home_team.abbreviation, away_team.abbreviation,
-         v.venue_id, v.venue_name, g.away_runs_scored, g.home_runs_scored, o.moneyline_away,
-         o.moneyline_home, o.over_under, o.over_odds, o.under_odds, o.spread_away,
-         o.spread_away_odds, o.spread_home, o.spread_home_odds,
-         g.scheduled_date
-ORDER BY g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver' ASC;
+      SELECT 
+    g.game_id,
+    o.odds_id,
+    g.game_status,
+    TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'YYYY-MM-DD') AS local_scheduled_date,
+    TO_CHAR(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver', 'HH24:MI:SS') AS local_scheduled_time,
+    home_team.abbreviation AS home_team_abbreviation,
+    home_team.primary_color AS home_team_primary_color,
+    away_team.abbreviation AS away_team_abbreviation,
+    away_team.primary_color AS away_team_primary_color,
+    v.venue_id,
+    v.venue_name,
+    g.away_runs_scored,
+    g.home_runs_scored,
+    o.moneyline_away,
+    o.moneyline_home,
+    o.over_under,
+    o.over_odds,
+    o.under_odds,
+    o.spread_away,
+    o.spread_away_odds,
+    o.spread_home,
+    o.spread_home_odds,
+    COUNT(b.inning_number) AS total_innings,
+    JSON_AGG(
+        JSON_BUILD_OBJECT(
+            'inning_number', b.inning_number,
+            'home_team_runs', b.home_team_runs,
+            'away_team_runs', b.away_team_runs,
+            'home_team_hits', b.home_team_hits,
+            'away_team_hits', b.away_team_hits,
+            'home_team_errors', b.home_team_errors,
+            'away_team_errors', b.away_team_errors,
+            'home_left_on_base', b.home_left_on_base,
+            'away_left_on_base', b.away_left_on_base
+        ) ORDER BY b.inning_number
+    ) AS innings_data
+FROM 
+    games g
+JOIN 
+    teams home_team ON g.home_team_id = home_team.team_id
+JOIN 
+    teams away_team ON g.away_team_id = away_team.team_id
+JOIN 
+    venues v ON g.venue_id = v.venue_id
+LEFT JOIN 
+    odds o ON g.game_id = o.game_id
+LEFT JOIN 
+    box_scores b ON g.game_id = b.game_id
+WHERE 
+    DATE(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver') = $1
+GROUP BY 
+    g.game_id, o.odds_id, g.game_status, home_team.abbreviation, home_team.primary_color, 
+    away_team.abbreviation, away_team.primary_color, v.venue_id, v.venue_name, 
+    g.away_runs_scored, g.home_runs_scored, o.moneyline_away, o.moneyline_home, 
+    o.over_under, o.over_odds, o.under_odds, o.spread_away, o.spread_away_odds, 
+    o.spread_home, o.spread_home_odds, g.scheduled_date
+ORDER BY 
+    g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver' ASC;
     `;
     const result = await client.query(query, [date]);
     res.json({ count: result.rowCount, rows: result.rows });
