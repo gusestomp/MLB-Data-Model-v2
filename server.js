@@ -67,13 +67,14 @@ app.get("/api/teams", async (req, res) => {
   }
 });
 
+// Fetches all games (with various data) on specified date
 app.get("/api/games", async (req, res) => {
   const client = new Client(db_config);
   const date = req.query.date; // Get the date from the query parameters
   try {
     await client.connect();
     const query = `
-      SELECT 
+    SELECT 
     g.game_id,
     o.odds_id,
     g.game_status,
@@ -118,11 +119,14 @@ JOIN
     teams away_team ON g.away_team_id = away_team.team_id
 JOIN 
     venues v ON g.venue_id = v.venue_id
-LEFT JOIN 
-    odds o ON g.game_id = o.game_id
+LEFT JOIN (
+  SELECT DISTINCT ON (game_id) * 
+  FROM odds
+  ORDER BY game_id, time_added DESC
+) o ON g.game_id = o.game_id
 LEFT JOIN 
     box_scores b ON g.game_id = b.game_id
-WHERE 
+WHERE
     DATE(g.scheduled_date AT TIME ZONE 'UTC' AT TIME ZONE 'America/Denver') = $1
 GROUP BY 
     g.game_id, o.odds_id, g.game_status, home_team.abbreviation, home_team.primary_color, 

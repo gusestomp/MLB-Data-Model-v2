@@ -92,9 +92,9 @@ const StandingsPage = () => {
           <tbody>
             {sortedTeams(teams, sortConfig).map((team) => (
               <tr key={team.team_id}>
-                <Link to={`/teams/${team.team_id}`}>
+                {/* <Link to={`/teams/${team.team_id}`}>
                   <td>{team.team_name}</td>
-                </Link>
+                </Link> */}
                 <td>{team.wins}</td>
                 <td>{team.losses}</td>
               </tr>

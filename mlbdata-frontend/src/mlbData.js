@@ -3,7 +3,6 @@
 import React, { useState, useEffect } from "react";
 import { Container, Row, Col, Card } from "react-bootstrap";
 import "./styles/GameMatchups.css";
-// import { useNavigate } from "react-router-dom";
 
 const GameCard = ({ game }) => {
   const convertTo12HourFormat = (time) => {
@@ -14,7 +13,8 @@ const GameCard = ({ game }) => {
     return `${hours}:${minutes} ${ampm}`;
   };
 
-  const formatOtherOdds = (odds) => {
+  // Formats odds properly (+/-)
+  const formatOddsDisplay = (odds) => {
     if (odds !== null || odds !== undefined) {
       if (odds - Math.floor(odds) !== 0)
         return odds > 0 ? `+${odds}` : `${odds}`;
@@ -23,6 +23,7 @@ const GameCard = ({ game }) => {
     return "N/A";
   };
 
+  // Renders Away Team Odds Data
   const renderAwayOddsData = () => {
     // -> If both ML and Runline odds are found
     if (
@@ -36,17 +37,17 @@ const GameCard = ({ game }) => {
           <div className="away-ml">
             <h5 className="odds-type-header extend_underline">ML</h5>
             <span className="odds-text-display">
-              {formatOtherOdds(game.moneyline_away)}
+              {formatOddsDisplay(game.moneyline_away)}
             </span>
           </div>
           <div className="away-spread">
             <h5 className="odds-type-header norm_underline">Run Line</h5>
             <span className="spread-text-display">
-              {formatOtherOdds(game.spread_away)}
+              {formatOddsDisplay(game.spread_away)}
             </span>
             <br />
             <span className="odds-text-display">
-              {formatOtherOdds(game.spread_away_odds)}
+              {formatOddsDisplay(game.spread_away_odds)}
             </span>
           </div>
         </div>
@@ -63,7 +64,7 @@ const GameCard = ({ game }) => {
           <div className="away-ml">
             <h5 className="odds-type-header extend_underline">ML</h5>
             <span className="odds-text-display">
-              {formatOtherOdds(game.moneyline_away)}
+              {formatOddsDisplay(game.moneyline_away)}
             </span>
           </div>
           <div className="moneyline-oops">
@@ -86,11 +87,11 @@ const GameCard = ({ game }) => {
           <div className="away-spread">
             <h5 className="odds-type-header norm_underline">Run Line</h5>
             <span className="spread-text-display">
-              {formatOtherOdds(game.spread_away)}
+              {formatOddsDisplay(game.spread_away)}
             </span>
             <br />
             <span className="odds-text-display">
-              {formatOtherOdds(game.spread_away_odds)}
+              {formatOddsDisplay(game.spread_away_odds)}
             </span>
           </div>
         </div>
@@ -105,6 +106,7 @@ const GameCard = ({ game }) => {
       );
   };
 
+  // Renders Home Team Odds Data
   const renderHomeOddsData = () => {
     // -> If both ML and Runline odds are found
     if (
@@ -118,17 +120,17 @@ const GameCard = ({ game }) => {
           <div className="home-ml">
             <h5 className="odds-type-header extend_underline">ML</h5>
             <span className="odds-text-display">
-              {formatOtherOdds(game.moneyline_home)}
+              {formatOddsDisplay(game.moneyline_home)}
             </span>
           </div>
           <div className="home-spread">
             <h5 className="odds-type-header norm_underline">Run Line</h5>
             <span className="spread-text-display">
-              {formatOtherOdds(game.spread_home)}
+              {formatOddsDisplay(game.spread_home)}
             </span>
             <br />
             <span className="odds-text-display">
-              {formatOtherOdds(game.spread_home_odds)}
+              {formatOddsDisplay(game.spread_home_odds)}
             </span>
           </div>
         </div>
@@ -145,7 +147,7 @@ const GameCard = ({ game }) => {
           <div className="home-ml">
             <h5 className="odds-type-header extend_underline">ML</h5>
             <span className="odds-text-display">
-              {formatOtherOdds(game.moneyline_home)}
+              {formatOddsDisplay(game.moneyline_home)}
             </span>
           </div>
           <div className="runline-oops">
@@ -168,11 +170,11 @@ const GameCard = ({ game }) => {
           <div className="home-spread">
             <h5 className="odds-type-header norm_underline">Run Line</h5>
             <span className="spread-text-display">
-              {formatOtherOdds(game.spread_home)}
+              {formatOddsDisplay(game.spread_home)}
             </span>
             <br />
             <span className="odds-text-display">
-              {formatOtherOdds(game.spread_home_odds)}
+              {formatOddsDisplay(game.spread_home_odds)}
             </span>
           </div>
         </div>
@@ -186,19 +188,21 @@ const GameCard = ({ game }) => {
       );
   };
 
+  // Renders Game Over/Under Odds Data
   const renderOverUnderData = () => {
     // -> If game totals odds are found
     if (game.over_under !== null)
       return (
         <div className="over-under-group">
-          <div class="over_odds">{formatOtherOdds(game.over_odds)}</div>
+          <div class="over_odds">{formatOddsDisplay(game.over_odds)}</div>
           <div class="total_num">{game.over_under}</div>
-          <div class="under_odds">{formatOtherOdds(game.under_odds)}</div>
+          <div class="under_odds">{formatOddsDisplay(game.under_odds)}</div>
         </div>
       );
     else return <div className="total-oops">Sorry! Ain't got no O/U odds!</div>;
   };
 
+  // Renders Game Box Score (Final)
   const renderInningsData = () => {
     if (!game.innings_data || game.innings_data.length === 0) return null;
     const totalAway = game.innings_data.reduce(
@@ -272,6 +276,7 @@ const GameCard = ({ game }) => {
     );
   };
 
+  // Renders Game Final O/U Odds
   const getFinalOverUnder = () => {
     if (game.game_status === "F") {
       // -> Check if odds are available for given game
@@ -296,8 +301,8 @@ const GameCard = ({ game }) => {
           <>
             <h5 className="game-odds-recap">
               <strong>u{game.over_under}</strong> @{" "}
-              <strong>{formatOtherOdds(game.under_odds)}</strong> {awayOutcome}{" "}
-              hits!
+              <strong>{formatOddsDisplay(game.under_odds)}</strong>{" "}
+              {awayOutcome} hits!
             </h5>
           </>
         );
@@ -309,7 +314,7 @@ const GameCard = ({ game }) => {
           <>
             <h5 className="game-odds-recap">
               <strong>o{game.over_under}</strong> @{" "}
-              <strong>{formatOtherOdds(game.over_odds)}</strong> {homeOutcome}{" "}
+              <strong>{formatOddsDisplay(game.over_odds)}</strong> {homeOutcome}{" "}
               hits!
             </h5>
           </>
@@ -328,6 +333,7 @@ const GameCard = ({ game }) => {
     }
   };
 
+  // Renders Game Final Moneyline Odds
   const getFinalMoneyline = () => {
     if (game.game_status === "F") {
       const awayGameWinner = game.away_runs_scored > game.home_runs_scored;
@@ -348,7 +354,7 @@ const GameCard = ({ game }) => {
           <>
             <h5 className="game-odds-recap">
               <strong>{game.away_team_abbreviation}</strong> wins on the road as{" "}
-              {formatOtherOdds(game.moneyline_away)} {awayOutcome}!
+              {formatOddsDisplay(game.moneyline_away)} {awayOutcome}!
             </h5>
           </>
         );
@@ -369,7 +375,7 @@ const GameCard = ({ game }) => {
           <>
             <h5 className="game-odds-recap">
               <strong>{game.home_team_abbreviation}</strong> wins at home as{" "}
-              {formatOtherOdds(game.moneyline_home)} {homeOutcome}!
+              {formatOddsDisplay(game.moneyline_home)} {homeOutcome}!
             </h5>
           </>
         );
@@ -379,6 +385,7 @@ const GameCard = ({ game }) => {
     }
   };
 
+  // Renders Game Final Runline Odds
   const getFinalRunline = () => {
     if (game.game_status === "F") {
       const awaySpreadFavorite = game.spread_away < 0;
@@ -399,7 +406,7 @@ const GameCard = ({ game }) => {
             <h5 className="game-odds-recap">
               <strong>{game.away_team_abbreviation}</strong> cashes the{" "}
               <strong>{game.spread_away}</strong> run line at{" "}
-              <strong>{formatOtherOdds(game.spread_away_odds)}</strong>
+              <strong>{formatOddsDisplay(game.spread_away_odds)}</strong>
             </h5>
           </>
         );
@@ -414,7 +421,7 @@ const GameCard = ({ game }) => {
             <h5 className="game-odds-recap">
               <strong>{game.home_team_abbreviation}</strong> cashes the{" "}
               <strong>{game.spread_home}</strong> run line at{" "}
-              <strong>{formatOtherOdds(game.spread_home_odds)}</strong>
+              <strong>{formatOddsDisplay(game.spread_home_odds)}</strong>
             </h5>
           </>
         );
@@ -424,6 +431,7 @@ const GameCard = ({ game }) => {
     }
   };
 
+  // Renders Game Card Info Depending on Game Status
   const renderGameInfo = () => {
     switch (game.game_status) {
       // => SCHEDULED GAMES (NOT STARTED)

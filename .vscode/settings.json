@@ -1,8 +1,12 @@
 {
-    "editor.defaultFormatter": "charliermarsh.ruff",
-    "editor.formatOnPaste": true,
-    "editor.formatOnSave": true,
-    "ruff.lineLength": null,
-    "files.autoSave": "onFocusChange",
-    "editor.acceptSuggestionOnEnter": "on"
+  "editor.defaultFormatter": "charliermarsh.ruff",
+  "editor.formatOnPaste": true,
+  "editor.formatOnSave": true,
+  "ruff.lineLength": null,
+  "files.autoSave": "off",
+  "editor.acceptSuggestionOnEnter": "on",
+  "workbench.colorTheme": "9a310731-ab2d-40f5-b502-fa5419f799a2",
+  "[jsonc]": {
+    "editor.defaultFormatter": "esbenp.prettier-vscode"
+  }
 }

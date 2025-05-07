@@ -5,6 +5,11 @@
   min-height: 396px;
 }
 
+.card:hover {
+  cursor: pointer;
+  background-color: lightgray;
+}
+
 /* Date Picker (top of cards) */
 .cur_date {
   padding: 15px;
@@ -29,8 +34,7 @@
   position: block;
   color: slategrey;
 }
-
-.game-time {
+saf .game-time {
   text-align: center;
   font-size: 11.5px;
   font-weight: 500;
@@ -233,6 +237,15 @@
   margin: 5px 0;
 }
 
+.test25 {
+  width: 25%;
+  position: absolute;
+  height: 100%;
+  top: 0;
+  left: 0;
+  background-color: violet;
+  opacity: 50%;
+}
 .test50 {
   width: 50%;
   position: absolute;
@@ -243,26 +256,6 @@
   opacity: 50%;
 }
 
-.test100 {
-  width: 50%;
-  position: absolute;
-  height: 100%;
-  top: 0;
-  right: 0;
-  background-color: forestgreen;
-  opacity: 50%;
-}
-
-.test25 {
-  width: 25%;
-  position: absolute;
-  height: 100%;
-  top: 0;
-  left: 0;
-  background-color: violet;
-  opacity: 50%;
-}
-
 .test75 {
   width: 25%;
   position: absolute;
@@ -270,5 +263,15 @@
   top: 0;
   right: 0;
   background-color: red;
+  opacity: 50%;
+}
+
+.test100 {
+  width: 50%;
+  position: absolute;
+  height: 100%;
+  top: 0;
+  right: 0;
+  background-color: forestgreen;
   opacity: 50%;
 }
