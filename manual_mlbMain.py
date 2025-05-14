@@ -1,9 +1,11 @@
 # manual_mlbMain.py
 
-from datetime import datetime as dt
+from datetime import datetime as dt, tzinfo
 from datetime import timedelta
 from decimal import Decimal
 from math import inf
+import sched
+import pytz
 
 import httpx
 import pprint as pp
@@ -68,7 +70,7 @@ def check_and_update_strings(**kwargs):
 
     return updated_vars
 
-        
+
 def getClosestF5TotalRunsLine(over, under):
     """
     Returns the line (key) with the closest F5 total runs, the corresponding over odds, and the under odds.
@@ -126,7 +128,7 @@ def getClosestF5RunlineLine(awayDict, homeDict):
     awayIndex = awayDiff.index(min(awayDiff))
     homeDiff = [abs(value + 110) for value in homeOdds]
     homeIndex = homeDiff.index(min(homeDiff))
-    
+
     # Ensure the chosen keys are different
     if awayLines[awayIndex] == homeLines[homeIndex]:
         awayIndex = 1 - awayIndex
@@ -209,7 +211,7 @@ def convertDecimaltoAmericanOdds(someOdds):
     Returns:
         int: The American odds equivalent to the input decimal odds.
     """
-    
+
     if float(someOdds) >= 2.00:
         return int(round((someOdds - 1) * 100))
     else:
@@ -249,7 +251,7 @@ def updateRosterHelper(playerIDsString):
     updatePlayerRosters = """
         INSERT INTO players_teams ()
         VALUES ()
-        ON CONFLICT --- 
+        ON CONFLICT ---
     """
 
     try:
@@ -1027,10 +1029,10 @@ def getGameBoxScore(gameList):
     conn = psycopg2.connect(**db_config)  # type: ignore
     cur = conn.cursor()
     updateManySQL = """
-        INSERT INTO box_scores 
+        INSERT INTO box_scores
         (game_id, inning_number, away_team_runs, away_team_hits, away_team_errors, away_left_on_base, home_team_runs, home_team_hits, home_team_errors, home_left_on_base)
         VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
-        ON CONFLICT(game_id, inning_number) 
+        ON CONFLICT(game_id, inning_number)
         DO UPDATE SET
         game_id = EXCLUDED.game_id, inning_number = EXCLUDED.inning_number, away_team_runs = EXCLUDED.away_team_runs, away_team_hits = EXCLUDED.away_team_hits, away_team_errors = EXCLUDED.away_team_errors, away_left_on_base = EXCLUDED.away_left_on_base, home_team_runs = EXCLUDED.home_team_runs, home_team_hits = EXCLUDED.home_team_hits, home_team_errors = EXCLUDED.home_team_errors, home_left_on_base = EXCLUDED.home_left_on_base;
         """
@@ -1043,25 +1045,10 @@ def getGameBoxScore(gameList):
         gameID = int(tempGameID)
         boxScores = response.get('liveData').get('linescore').get('innings')
         bsTuple = ()
-        for thing in boxScores:
-            inningNumber, awayScore, awayHits, awayErrors, awayLOB, homeScore, homeHits, homeErrors, homeLOB = 0, 0, 0, 0, 0, 0, 0, 0, 0
-            for k, v in thing.items():
-                # Get the away team's box score information
-                if k == 'away':
-                    awayScore = v.get('runs')
-                    awayHits = v.get('hits')
-                    awayErrors = v.get('errors')
-                    awayLOB = v.get('leftOnBase')
-                # Get the home team's box score information
-                elif k == 'home':
-                    homeScore = v.get('runs')
-                    homeHits = v.get('hits')
-                    homeErrors = v.get('errors')
-                    homeLOB = v.get('leftOnBase')
-                # Get the inning number
-                elif k == 'num':
-                    inningNumber = v
-
+        for inning in boxScores:
+            inningNumber = inning.get('num')
+            awayScore, awayHits, awayErrors, awayLOB = inning.get('away').get('runs'), inning.get('away').get('hits'), inning.get('away').get('errors'), inning.get('away').get('leftOnBase')
+            homeScore, homeHits, homeErrors, homeLOB = inning.get('home').get('runs'), inning.get('home').get('hits'), inning.get('home').get('errors'), inning.get('home').get('leftOnBase')
             tempTuple = ((gameID, inningNumber, awayScore, awayHits, awayErrors, awayLOB, homeScore, homeHits, homeErrors, homeLOB),)
             bsTuple += tempTuple
         allBSTuple += bsTuple
@@ -1086,11 +1073,9 @@ def getPastGamesData(searchFromDate, searchToDate):
     response = rq.request('GET', url).json()
     gamesData = response.get('dates')
     gameLinks = []
-    gameStatus, gameCounter, scheduledGameCounter = '', 0, 0
 
-    # CONNECT TO THE POSTGRESQL SERVER
+    # Connect to PSQL database server and initialize cursor 
     conn = psycopg2.connect(**db_config)  # type: ignore
-    # CREATE A CURSOR
     cur = conn.cursor()
     insertManySQL = """
         INSERT INTO games
@@ -1102,82 +1087,98 @@ def getPastGamesData(searchFromDate, searchToDate):
 
     try:
         for day in gamesData:
-            gamesPerDay = len(day.get('games'))
-            todayDate = dt.today().strftime('%Y-%m-%d')
-            tempDataDate = day.get('date')
-            
-            today = dt.strptime(todayDate, '%Y-%m-%d')
-            
-            tempDate = dt.strptime(tempDataDate, '%Y-%m-%d')
-            
-            if today == tempDate:
-                print(f'There are {gamesPerDay} games today! {todayDate}')
-  
+            day_date = dt.strptime(day.get('date'), '%Y-%m-%d').strftime('%A %B %d, %Y')
             allGamesTuple = ()
+            ppdGameCounter, finalGameCounter, liveGameCounter, scheduledGameCounter = 0, 0, 0, 0
             for game in day.get('games'):
+                # ! Ensure it is not an exhibition game
                 if game.get('gameType') != 'E':
-                    gameDesc = None
-                    # ~ Regular season game type
+                    # ~ Regular Season game
                     if game.get('gameType') == 'R':
-                        isPost, isPre = None, None
-                    # ~ Spring Training game type
+                        isPost, isPre = False, False
+                    # ~ Spring Training game
                     elif game.get('gameType') == 'S':
-                        isPost, isPre = None, True
-                    # ~ Postseason game type
+                        isPost, isPre = False, True
+                    # ~ Postseason game
                     elif game.get('gameType') == 'F' or game.get('gameType') == 'D' or game.get('gameType') == 'L' or game.get('gameType') == 'W':
-                        isPost, isPre = True, None
+                        isPost, isPre = True, False
                         gameDesc = game.get('description')
 
                     gameID = int(game.get('gamePk'))
                     venueID = int(game.get('venue').get('id'))
                     seasonID = int(game.get('season'))
                     gameLink = game.get('link')
-                    awayID = int(game.get('teams').get('away').get('team').get('id'))
-                    homeID = int(game.get('teams').get('home').get('team').get('id'))
+                    awayID, homeID = int(game.get('teams').get('away').get('team').get('id')), int(game.get('teams').get('home').get('team').get('id')) 
                     is_doubleheader = game.get('doubleHeader') == 'Y'
-                    scheduledDate, actualDate = None, None
-                    gameStatus = game.get('status').get('statusCode')[0]
+                    scheduledDate, actualDate, rescheduledDate, gameDesc = None, None, None, None
 
-                    # ~ Final/Completed games
+                    gameStatus = game.get('status').get('statusCode')[0]
+                    # ~~ Final/Completed games
                     if gameStatus == 'F':
-                        gameCounter += 1
-                        actualDate = str(game.get('gameDate'))
-                        actualDate = dt.strptime(actualDate, '%Y-%m-%dT%H:%M:%SZ')
+                        finalGameCounter+=1
                         # ~ Rescheduled games
-                        if game.get('rescheduledDate') != None:  # noqa: E711
-                            scheduledDate = str(game.get('rescheduledDate'))
-                            scheduledDate = dt.strptime(scheduledDate, '%Y-%m-%dT%H:%M:%SZ')
-                            gameDesc = game.get('description')
+                        if game.get('rescheduledFrom') != None:  # noqa: E711
+                            gameDesc = str(game.get('description'))
+                            rescheduledDate = str(game.get('rescheduledFrom'))
+                            rescheduledDate = dt.strptime(rescheduledDate, '%Y-%m-%dT%H:%M:%SZ').strftime('%m-%d-%Y %H:%M')
                         else:
+                            actualDate = str(game.get('gameDate'))
+                            actualDate = dt.strptime(actualDate, '%Y-%m-%dT%H:%M:%SZ')
+
                             scheduledDate = actualDate
+                            rescheduledDate = None
 
                         awayRuns = int(game.get('teams').get('away').get('score'))
                         homeRuns = int(game.get('teams').get('home').get('score'))
                         game_attendance, gameWeather, gameTemperature = getGameInfo(gameLink)
-                        
+
                         #! Ensure the completed game link is added to list (in order to get box scores)
                         gameLinks.append(gameLink)
-                        
-                    
+
+                    # ~ Pre-Game/Warmup games
                     elif gameStatus == 'P':
-                        gameCounter += 1
+                        scheduledGameCounter+=1
+                        # ~ Rescheduled games
+                        if game.get('rescheduledFrom') != None:  # noqa: E711
+                            gameDesc = str(game.get('description'))
+                            rescheduledDate = str(game.get('rescheduledFrom'))
+                            rescheduledDate = dt.strptime(rescheduledDate, '%Y-%m-%dT%H:%M:%SZ').strftime('%m-%d-%Y %H:%M')
+                        else:
+                            rescheduledDate = None
+
+                        
+                    # ~ Scheduled games
+                    elif gameStatus == 'S':
+                        scheduledGameCounter += 1
+                        if game.get('rescheduledFrom') != None:  # noqa: E711
+                            gameDesc = str(game.get('description'))
+                            rescheduledDate = str(game.get('rescheduledFrom'))
+                            rescheduledDate = dt.strptime(rescheduledDate, '%Y-%m-%dT%H:%M:%SZ').strftime('%m-%d-%Y %H:%M')
+                        else:
+                            scheduledDate = str(game.get('gameDate'))
+                            scheduledDate = dt.strptime(scheduledDate, '%Y-%m-%dT%H:%M:%SZ')
+
+                        actualDate, awayRuns, homeRuns, game_attendance, gameWeather, gameTemperature = None, None, None, None, None, None
+                        scheduledGameCounter += 1
 
                     # ~ Postponed Games
                     elif gameStatus == 'D':
-                        gameCounter += 1
-                        scheduledDate = str(game.get('gameDate'))
-                        scheduledDate = dt.strptime(scheduledDate, '%Y-%m-%dT%H:%M:%SZ')
-                        actualDate = None
-                        awayRuns, homeRuns, game_attendance, gameWeather, gameTemperature = None, None, None, None, None
+                        ppdGameCounter += 1
 
-                    # ~ Cancelled games
+                        rescheduledDate = str(game.get('rescheduleDate'))
+                        rescheduledDate = dt.strptime(rescheduledDate, '%Y-%m-%dT%H:%M:%SZ').strftime('%m-%d-%Y %H:%M')
+                        
+                        awayRuns, homeRuns, game_attendance, gameWeather, gameTemperature, actualDate = None, None, None, None, None, None
+
+                    # ~ Cancelled games (Spring Training Games / COVID year)
                     elif gameStatus == 'C':
                         scheduledDate = str(game.get('gameDate'))
                         scheduledDate = dt.strptime(scheduledDate, '%Y-%m-%dT%H:%M:%SZ')
                         actualDate, awayRuns, homeRuns, game_attendance, gameWeather, gameTemperature = None, None, None, None, None, None
 
-                    # ~ Games in progress
+                    # ~ In Progress games
                     elif gameStatus == 'I':
+                        liveGameCounter += 1
                         actualDate = str(game.get('gameDate'))
                         actualDate = dt.strptime(actualDate, '%Y-%m-%dT%H:%M:%SZ')
                         scheduledDate = actualDate
@@ -1185,13 +1186,12 @@ def getPastGamesData(searchFromDate, searchToDate):
                         homeRuns = int(game.get('teams').get('home').get('score'))
                         game_attendance, gameWeather, gameTemperature = None, None, None
 
-                    # ~ Scheduled games
-                    elif gameStatus == 'S':
-                        scheduledDate = str(game.get('gameDate'))
-                        scheduledDate = dt.strptime(scheduledDate, '%Y-%m-%dT%H:%M:%SZ')
-                        actualDate, awayRuns, homeRuns, game_attendance, gameWeather, gameTemperature = None, None, None, None, None, None
-                        scheduledGameCounter += 1
-
+                    # ~ Game Over status (just finished/finalizing stats)
+                    elif gameStatus == 'O':
+                        finalGameCounter+=1
+                        print(f'Game: {gameID} recently ended, please re-run in a few minutes to get the "'"Final"'" game stats')
+                        
+                    # ~~ Unknown status game
                     else:
                         unknownGameStatus = gameStatus
                         print(f'\n\t!! WARNING !!\n[getPastGamesData] Unknown game status: {unknownGameStatus}\n[gameID] {awayID} vs {homeID} at {scheduledDate}')
@@ -1215,18 +1215,18 @@ def getPastGamesData(searchFromDate, searchToDate):
                             gameStatus,
                             isPost,
                             isPre,
-                            None,
+                            rescheduledDate,
                             gameDesc,
                         ),
                     )
                     allGamesTuple += singleGameTuple
 
-            # Insert after processing all games for the day
+            # Insert after processing all games for a given day
             if allGamesTuple:
                 try:
+                    print(f'{day_date}\n{finalGameCounter} completed games.\n{ppdGameCounter} postponed games.\n{liveGameCounter} live games.\n{scheduledGameCounter} upcoming games.\n')
                     cur.executemany(insertManySQL, allGamesTuple)
                     conn.commit()
-                    print(f'\nTotal number of games on {day.get("date")}: {gameCounter}\nNumber of upcoming games: {scheduledGameCounter}\nInserted {len(allGamesTuple)} games for {day.get("date")}')
                 except (Exception, psycopg2.DatabaseError) as error:
                     print(f'[getPastGamesData] Error inserting games for {day.get("date")}:\n{error}')
                     conn.rollback()
@@ -1241,122 +1241,108 @@ def getPastGamesData(searchFromDate, searchToDate):
             return gameLinks
 
 
-def updateGameStatus(gameID, gameStatus='P'):
-    """
-    
-    """
-    # CONNECT TO THE POSTGRESQL SERVER
-    conn = psycopg2.connect(**db_config)  # type: ignore
-    # CREATE A CURSOR
-    cur = conn.cursor()
-
-    gameStatusUpdate = """
-        UPDATE games
-        SET game_status = %s
-        WHERE game_id = %s;
-    """
-
-    try:
-        # Executing the SQL statement with the data
-        cur.execute(gameStatusUpdate, (gameStatus, gameID))
-        conn.commit()
-
-    except (Exception, psycopg2.DatabaseError) as error:
-        print(f'ERROR IN GET updateGameStatus FUNCTION:\n{error}')
-        conn.rollback()
-    finally:
-        if conn is not None:
-            cur.close()
-            conn.close()
-
 
 # ! The following functions are for getting game odds from DK
 # STEP 1 FOR GETTING UPCOMING GAME ODDS
 def prepareFutureOdds():
-    today, tomorrow = dt.today(), dt.today() + timedelta(days=1)
-    today, tomorrow = today.strftime('%Y-%m-%d'), tomorrow.strftime('%Y-%m-%d')
+    today, tomorrow = dt.today().strftime('%Y-%m-%d'), (dt.today() + timedelta(days=1)).strftime('%Y-%m-%d')
     url = f'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1&startDate={today}&endDate={tomorrow}'
     response = rq.request('GET', url).json()
-    gameDates = response.get('dates')
     dkGameDict = getDKGameIDS()
+
     bookmakerID, allOddsMatchTuple = 'draftkings', ()
-    dupeGames, numGames, liveGames, matchingNumGames = 0, 0, 0, 0
     
+    result = [(int(key), int(value['A']), int(value['H']), value['D']) for key, value in dkGameDict.items()]
+
     # Connect to db and create cursor
     conn = psycopg2.connect(**db_config)  # type: ignore
     cur = conn.cursor()
 
     # ~ Query that sets up the odds table correctly with unique (PK, FK) constraint
     insertQueryOdds = """
-    INSERT INTO odds (odds_id, game_id, bookmaker_name) 
+    INSERT INTO odds (odds_id, game_id, bookmaker_name)
     VALUES (%s,%s,%s) ON CONFLICT DO NOTHING;
     """
-
     try:
+        gameDates = response.get('dates')
         for date in gameDates:
-            allGames = date.get('games')
             # ITERATE THROUGH ALL GAMES (FROM MLB)
+            allGames = date.get('games')
             for game in allGames:
+                gameStatus = game.get('status').get('statusCode')[0]
+                # ~~
+                if gameStatus == 'S' or gameStatus == 'P':
+                    mlbGameID = int(game.get('gamePk'))
+                    awayTeamID, homeTeamID = int(game.get('teams').get('away').get('team').get('id')), int(game.get('teams').get('home').get('team').get('id'))
+                    scheduledGameTimeUTC = str(game.get('gameDate').replace(':00Z',''))
+                    scheduledGameTimeUTC = dt.strptime(scheduledGameTimeUTC, '%Y-%m-%dT%H:%M').replace(tzinfo=tz.tzutc())
+                    for res in result:
+                        if res[1] == awayTeamID and res[2] == homeTeamID and res[3] == scheduledGameTimeUTC:
+                            singleOddsMatchTuple = ((res[0], mlbGameID, bookmakerID),)
+                            allOddsMatchTuple += singleOddsMatchTuple
+                # ~~
+                elif gameStatus not in ['F', 'I', 'O', 'D']:
+                    print(f'[prepareFutureOdds] Game status in function is unknown:\n{gameStatus}')
+                    continue
+                
+        if allOddsMatchTuple:
+            try:
+                # cur.executemany(insertQueryOdds, allOddsMatchTuple)
+                conn.commit()
+                print(f'Initialized {len(allOddsMatchTuple)} games in odds table.')
+            except (Exception, psycopg2.DatabaseError) as error:
+                print(f'[prepareFutureOdds] Error initializing MLB/DK game ids into odds table:\n{error}')
+                conn.rollback()
+                
+    except (Exception, psycopg2.DatabaseError) as error:
+        if error.pgcode == '23505':  # type: ignore
+            conn.rollback()
+        else:
+            print(f'ERROR in prepareFutureGame function:\n{error}')
+            conn.rollback()
+    finally:
+        if conn is not None:
+            cur.close()
+            conn.close()
+            return 
+                
+            
+                
+    """
                 # Ensure that the game (on mlb) contains data
                 if game.get('gamePk') is not None and game.get('link') is not None:
-                    gameStatusCode = game.get('status').get('statusCode')
+                    gameStatusCode = str(game.get('status').get('statusCode')[0])
                     # -> If game status code is 'Scheduled'
-                    if gameStatusCode == 'S':
-                        numGames += 1
+                    if gameStatusCode == 'S' or gameStatusCode == 'P':
                         mlbGameID = int(game.get('gamePk'))
-                        awayTeamID = int(game.get('teams').get('away').get('team').get('id'))
-                        homeTeamID = int(game.get('teams').get('home').get('team').get('id'))
-                        venueID = int(game.get('venue').get('id'))
-                        
+                        awayTeamID, homeTeamID = int(game.get('teams').get('away').get('team').get('id')), int(game.get('teams').get('home').get('team').get('id'))
+
                         # Formats DK timestamp in UTC
                         scheduledGameTimeUTC = str(game.get('gameDate'))
                         scheduledGameTimeUTC = dt.strptime(scheduledGameTimeUTC, '%Y-%m-%dT%H:%M:%SZ')
-
+                        
                         # Iterate through DK dict containing teams and date for a given game
                         for dkGameID, dkGameVals in dkGameDict.items():
                             DK_ID_dict = []
                             for v in dkGameDict[dkGameID].values():
                                 # APPEND DICT VALUES INTO SEPARATE LIST
-                                DK_ID_dict.append(v)
-                                
+                                DK_ID_dict.append(int(v))
+                            
                             # Ensure the away & home teams match
-                            if DK_ID_dict[0] is awayTeamID and DK_ID_dict[1] is homeTeamID:
-                                                                
+                            if DK_ID_dict[0] is awayTeamID and DK_ID_dict[1] is homeTeamID:                                
                                 # Ensure the scheduled datetime matches
                                 if scheduledGameTimeUTC.date() == DK_ID_dict[2].date():
                                     matchingNumGames += 1
                                     singleOddsMatchTuple = ((dkGameID, mlbGameID, bookmakerID),)
-
                                     allOddsMatchTuple += singleOddsMatchTuple
-
-                    # ~~ If game status code is finished (F/Final | O/Over)
-                    elif gameStatusCode == 'F' or gameStatusCode == 'O':
-                        mlbGameID = int(game.get('gamePk'))
-
-                    # ~~ If game status code is prior to first pitch (P/Preview)
-                    elif gameStatusCode == 'I' or gameStatusCode == 'P' or gameStatusCode == 'PW':
-                        mlbGameID = int(game.get('gamePk'))
+                    
+                    # ~~ If game status not Final / In Progress / Over / Postponed
+                    elif gameStatusCode not in ['F', 'I', 'O', 'D']:
+                        print('[getFutureGames] Game status in function is unknown:')
                         
-                    # ~~ If game status code is in progress (I/In Progress)
-                    elif gameStatusCode == 'I':
-                        liveGames+=1
-
-                    # -> If game status code is delayed
-                    elif game.get('status').get('statusCode') == 'DR' or game.get('status').get('statusCode') == 'P':
-                        gameID = int(game.get('gamePk'))
-                        venueID = int(game.get('venue').get('id'))
-                        delayReason = game.get('status').get('reason')
-                        print(f'{gameID} delayed due to {delayReason}')
-                        singleOddsMatchTuple = ((gameID, venueID, 'P'),)
-
-                    # -> If game status code is unknown
-                    else:
-                        futureStatus = game.get('status').get('statusCode')
-                        print(f'[getFutureGames] Game status in function is unknown: {futureStatus}')
-
-        if allOddsMatchTuple:
+       if allOddsMatchTuple:
             try:
-                cur.executemany(insertQueryOdds, allOddsMatchTuple)
+                # cur.executemany(insertQueryOdds, allOddsMatchTuple)
                 conn.commit()
                 print(f'Initialized {len(allOddsMatchTuple)} matches in odds table.')
             except (Exception, psycopg2.DatabaseError) as error:
@@ -1375,62 +1361,48 @@ def prepareFutureOdds():
             cur.close()
             conn.close()
             print(f'[prepareFutureGame()]: Matched {matchingNumGames} IDs together. {dupeGames} dupe games found.')
-            return
+            return"""
 
 def getDKGameIDS():
     url = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240?format=json'
-
+    slateDict, fromZone = {}, tz.gettz('UTC')
     with httpx.Client(http2=False) as client:
         response = client.get(url, headers=headers).json()
 
     gameGroups = response.get('events')
-
-    numGames = 0
-    slateDict = {}
-    fromZone = tz.gettz('UTC')
-
     # FOR EACH GAME (DK DATA)
-    for event in gameGroups:
-        numGames += 1
-        gameDict = {}
-        awayTeamID, homeTeamID = '', ''
-
-        # GET INFO FROM DK ABOUT GAMES
-        oddsID_DK = int(event.get('id'))
-        gameDate = str(event.get('startEventDate'))
-        gameDate = str(gameDate).replace('.0000000Z', '').replace('T', ' ')
-        gameDate = dt.strptime(gameDate, '%Y-%m-%d %H:%M:%S')
-        gameDate = gameDate.replace(tzinfo=fromZone)
-
-        # GET NAME OF TEAM AND CALL FUNCTION TO GET MATCHING MLB TEAM ID
-        gameParticipants = event.get('participants')
-        for participant in gameParticipants:
-            if participant.get('venueRole') == 'Away':
-                awayTeamID = convertNameToID(participant.get('metadata').get('shortName'))
-            elif participant.get('venueRole') == 'Home':
-                homeTeamID = convertNameToID(participant.get('metadata').get('shortName'))
-
-        # IF THE GAME HAS NOT YET STARTED
-        if event.get('status') == 'NOT_STARTED':
+    for game in gameGroups:
+        gameDict, gameDate, awayTeamID, homeTeamID = {}, '', 0, 0
+        if game.get('status') == 'NOT_STARTED':
+            # GET INFO FROM DK ABOUT GAMES
+            oddsID_DK, gameDate = int(game.get('id')), str(game.get('startEventDate'))
+            gameDate = str(gameDate).replace('.0000000Z', '').replace('T', ' ')
+            gameDate = dt.strptime(gameDate, '%Y-%m-%d %H:%M:%S')
+            gameDate = gameDate.replace(tzinfo=fromZone)
+    
+            # GET NAME OF TEAM AND CALL FUNCTION TO GET MATCHING MLB TEAM ID
+            gameParticipants = game.get('participants')
+            for participant in gameParticipants:
+                if participant.get('venueRole') == 'Away':
+                    awayTeamID = convertNameToID(participant.get('metadata').get('shortName'))
+                elif participant.get('venueRole') == 'Home':
+                    homeTeamID = convertNameToID(participant.get('metadata').get('shortName'))
+                    
             gameDict['A'], gameDict['H'], gameDict['D'] = awayTeamID, homeTeamID, gameDate
-        else:
-            continue
-        slateDict[oddsID_DK] = gameDict
-
+            slateDict[oddsID_DK] = gameDict 
+        
     return slateDict
 
 # -> Newly updated to work with DK API
 def getFullGameOdds():
     fullGameLinesURL = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240?format=json'
-    
+
     # Connect to server and create cursor
     conn = psycopg2.connect(**db_config)  # type: ignore
     cur = conn.cursor()
+    
     oddsTuple, numGames = (), 0
     todayDate = dt.today().strftime('%Y-%m-%d')
-    dkGamesDict = getDKGameIDS()
-    listOfGameIDs = list(dkGamesDict.keys())
-    
     updateFullGameSQL = """
         UPDATE odds
         SET
@@ -1445,30 +1417,37 @@ def getFullGameOdds():
             under_odds = %s
         WHERE odds_id = %s;
     """
-    
+
     try:
         with httpx.Client(http2=False) as client:
             response = client.get(fullGameLinesURL, headers=headers).json()
+            gameEvents = response.get('events')
             gameMarkets = response.get('markets')
             gameSelections = response.get('selections')
-            
+
     except AttributeError:
         print(f'No game lines available right now for {todayDate}')
         return
-    
-    # Iterate through all upcoming game_id's (odds_id)
+
+    # Iterate through all DK events that have not started
+    listOfGameIDs = []
+    for dkMarket in gameEvents:
+        if dkMarket.get('status') == 'NOT_STARTED':
+            listOfGameIDs.append(int(dkMarket.get('id')))
+
+    # Iterate through markets for each odd_id found
     for odds_id in listOfGameIDs:
         awayML, homeML = None, None
         awayRL, homeRL, awayRLodds, homeRLodds = None, None, None, None
         totalNum, overOdds, underOdds = None, None, None
-        
+
         gameSelectionIDs = []
-        
+
         for dkMarket in gameMarkets:
             if odds_id == int(dkMarket.get('eventId')):
                 gameSelectionIDs.append(dkMarket.get('id'))
-        
-        # The following is for ML, Run Line, Totals
+
+        # ==> The following is for ML, Run Line, Totals
         for dkGameSelection in gameSelections:
             if dkGameSelection.get('marketId') in gameSelectionIDs:
                 # ~~ Moneyline
@@ -1477,9 +1456,9 @@ def getFullGameOdds():
                         awayML = convertDecimaltoAmericanOdds(dkGameSelection.get('trueOdds'))
                     elif dkGameSelection.get('participants')[0].get('venueRole') == 'Home':
                         homeML = convertDecimaltoAmericanOdds(dkGameSelection.get('trueOdds'))
-                    else: 
+                    else:
                         print('Oh shit. Something went wrong for MONEYLINE!')
-                        
+
                 # ~~ Run Line
                 elif dkGameSelection.get('marketId').split('_')[0] == '2':
                     if dkGameSelection.get('participants')[0].get('venueRole') == 'Away':
@@ -1488,9 +1467,9 @@ def getFullGameOdds():
                     elif dkGameSelection.get('participants')[0].get('venueRole') == 'Home':
                         homeRL = float(dkGameSelection.get('points'))
                         homeRLodds = convertDecimaltoAmericanOdds(dkGameSelection.get('trueOdds'))
-                    else: 
+                    else:
                         print('Oh shit. Something went wrong for RUN LINE!')
-                        
+
                 # ~~ O/U (Totals)
                 elif dkGameSelection.get('marketId').split('_')[0] == '3':
                     if dkGameSelection.get('outcomeType') == 'Over':
@@ -1499,13 +1478,13 @@ def getFullGameOdds():
                     elif dkGameSelection.get('outcomeType') == 'Under':
                         totalNum = float(dkGameSelection.get('points'))
                         underOdds = convertDecimaltoAmericanOdds(dkGameSelection.get('trueOdds'))
-                    else: 
+                    else:
                         print('Oh shit. Something went wrong for TOTAL!')
-        
+
         gameTuple = ((odds_id, awayML, homeML, awayRL, awayRLodds, homeRL, homeRLodds, totalNum, overOdds, underOdds),)
         oddsTuple += gameTuple
         numGames += 1
-    
+
     try:
         update_tuples = [
             (
@@ -1522,20 +1501,29 @@ def getFullGameOdds():
             )
             for item in oddsTuple
         ]
-        
+
         # Executing the SQL statement with the data
         execute_batch(cur, updateFullGameSQL, update_tuples)
         conn.commit()
-        
+
     except (Exception, psycopg2.Error) as error:
         print(f'\nOops! Error adding in getGameOdds function:\n{error}')
         conn.rollback()
-    finally: 
+        
+        # Fall back to row-by-row insert to identify the bad row
+        for game in update_tuples:
+            try:
+                cur.execute(updateFullGameSQL, game)
+            except psycopg2.Error as row_error:
+                print("Error with row:", game)
+                print("Exception:", row_error)
+                conn.rollback()
+    finally:
         if conn is not None:
             cur.close()
             conn.close()
             print(f'[getGameOdds]: Updated {numGames} full game odds in the odds table')
-        
+
 # -> Newly updated to work with DK API
 def getF5GameOdds():
     url = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/1626/subcategories/15628?format=json'
@@ -1545,9 +1533,6 @@ def getF5GameOdds():
     cur = conn.cursor()
     f5OddsTuple, numF5Games = (), 0
     todayDate = dt.today().strftime('%Y-%m-%d')
-    dkGamesDict = getDKGameIDS()
-    listOfGameIDs = list(dkGamesDict.keys())
-    
     updateF5GameSQL = """
         UPDATE odds
         SET
@@ -1568,10 +1553,11 @@ def getF5GameOdds():
             f5_tt_home_under_odds = %s
         WHERE odds_id = %s;
     """
-    
+
     try:
         with httpx.Client(http2=False) as client:
             response = client.get(url, headers=headers).json()
+            gameEvents = response.get('events')
             gameMarkets = response.get('markets')
             gameSelections = response.get('selections')
 
@@ -1579,13 +1565,18 @@ def getF5GameOdds():
         print(f'No game lines available right now for {todayDate}')
         return
     
+    listOfGameIDs = []
+    for game in gameEvents:
+        if game.get('status') == 'NOT_STARTED':
+            listOfGameIDs.append(int(game.get('id')))
+
     for odds_id in listOfGameIDs:
         awayF5ML, homeF5ML = None, None
         awayF5RL, awayF5RLodds, homeF5RL, homeF5RLodds = None, None, None, None
         totalF5Num, overF5odds, underF5odds = None, None, None
         awayF5ttLine, awayF5ttOver, awayF5ttUnder = None, None, None
         homeF5ttLine, homeF5ttOver, homeF5ttUnder = None, None, None
-        
+
         for dkMarket in gameMarkets:
             # If odds_id matches eventId (from market)
             if odds_id == int(dkMarket.get('eventId')):
@@ -1598,7 +1589,7 @@ def getF5GameOdds():
                                 awayF5ML = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
                             elif marketSelection.get('outcomeType') == 'Home':
                                 homeF5ML = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
-                            else: 
+                            else:
                                 print('Oh shit. Something went wrong scraping F5 Moneylines!')
 
                 # -> F5 Run Lines
@@ -1616,15 +1607,15 @@ def getF5GameOdds():
                                     tempHomeLine = round(float(marketSelection.get('points')),1)
                                     tempHomeOdds = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
                                     tempHomeDict[tempHomeLine] = tempHomeOdds
-                            else: 
+                            else:
                                 print('Oh shit. Something went wrong scraping F5 Run Lines!')
-                    
+
                     # Ensure that dict lengths are either equal or not zero
                     if (len(tempAwayDict) != len(tempHomeDict)) or (len(tempAwayDict) == 0 or len(tempHomeDict) == 0):
                         print(f'F5 Run Line (away / home) dict lengths do not match/are empty: {len(tempAwayDict)} {len(tempHomeDict)}')
-                    
+
                     (awayF5RL, awayF5RLodds), (homeF5RL, homeF5RLodds)= getClosestF5RunlineLine(tempAwayDict, tempHomeDict)
-                    
+
                 # -> F5 Totals
                 elif dkMarket.get('marketType').get('id') == '3_379':
                     tempOverDict, tempUnderDict = {}, {}
@@ -1640,7 +1631,7 @@ def getF5GameOdds():
                                 tempUnderDict[tempUnderLine] = underF5odds
                             else:
                                 print('Oh shit. Something went wrong scraping F5 O/U!')
-                    
+
                     # Checks error edge cases
                     if (len(tempOverDict) != len(tempUnderDict)) or (len(tempOverDict) == 0 or len(tempUnderDict) == 0):
                         print(f'F5 Totals (O/U) dict lengths do not match/are empty: {len(tempAwayDict)} {len(tempHomeDict)}')
@@ -1657,28 +1648,26 @@ def getF5GameOdds():
                                 if marketSelection.get('outcomeType') == 'Over':
                                     awayF5ttLine = round(float(marketSelection.get('points')),1)
                                     awayF5ttOver = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
-                                    
+
                                 elif marketSelection.get('outcomeType') == 'Under':
                                     awayF5ttUnder = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
-                                    
+
                             elif marketSelection.get('participants')[0].get('venueRole') == 'Home':
                                 if marketSelection.get('outcomeType') == 'Over':
                                     homeF5ttLine = round(float(marketSelection.get('points')),1)
                                     homeF5ttOver = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
                                 elif marketSelection.get('outcomeType') == 'Under':
                                     homeF5ttUnder = convertDecimaltoAmericanOdds(marketSelection.get('trueOdds'))
-                            else: 
+                            else:
                                 print('Oh shit. Something went wrong scraping F5 Team Totals!')
 
 
         f5GameTuple = ((odds_id, awayF5ML, homeF5ML, awayF5RL, awayF5RLodds, homeF5RL, homeF5RLodds, totalF5Num, overF5odds, underF5odds, awayF5ttLine, awayF5ttOver, awayF5ttUnder, homeF5ttLine, homeF5ttOver, homeF5ttUnder),)
-        
-        # print(f'{odds_id}:\nF5 MLs {awayF5ML} -- {homeF5ML}\n{awayF5RL} @ {awayF5RLodds} -- {homeF5RL} @ {homeF5RLodds}\no{totalF5Num} @ {overF5odds} -- u{totalF5Num} @ {underF5odds}\nAway TT: o{awayF5ttLine} @ {awayF5ttOver} -- u{awayF5ttLine} @ {awayF5ttUnder} === Home TT: o{homeF5ttLine} @ {homeF5ttOver} -- u{homeF5ttLine} @ {homeF5ttUnder}\n')
-        
+
         f5OddsTuple += f5GameTuple
         numF5Games += 1
-    
-    try: 
+
+    try:
         updateF5_tuple = [
             (
                 item[1],    # f5_moneyline_away
@@ -1700,10 +1689,10 @@ def getF5GameOdds():
             )
             for item in f5OddsTuple
         ]
-        
+
         execute_batch(cur, updateF5GameSQL, updateF5_tuple)
         conn.commit()
-        
+
     except (Exception, psycopg2.Error) as error:
         print(f'\nOops! Error adding in getF5GameOdds function:\n{error}')
         conn.rollback()
@@ -1716,16 +1705,12 @@ def getF5GameOdds():
 # -> Updated to work with new DK API
 def getFullGameTeamTotals():
     fullGameTeamTotalURL = 'https://sportsbook-nash.draftkings.com/api/sportscontent/dkusco/v1/leagues/84240/categories/1674/subcategories/16209?format=json'
-    
+
     # Connect to server and create cursor
     conn = psycopg2.connect(**db_config)  # type: ignore
     cur = conn.cursor()
     oddsTuple, numGames = (), 0
-    dkGamesDict = getDKGameIDS()
     todayDate = dt.today().strftime('%Y-%m-%d')
-    listOfGameIDs = list(dkGamesDict.keys())
-    
-    
     updateTeamTotalSQL = """
         UPDATE odds
         SET
@@ -1737,36 +1722,42 @@ def getFullGameTeamTotals():
             tt_home_under_odds = %s
         WHERE odds_id = %s;
     """
-    
+
     try:
-        with httpx.Client(http2=False) as client:            
+        with httpx.Client(http2=False) as client:
             response = client.get(fullGameTeamTotalURL, headers=headers).json()
+            gameEvents = response.get('events')
             gameMarkets = response.get('markets')
             gameSelections = response.get('selections')
-            
-    except AttributeError: 
+
+    except AttributeError:
         print(f'No full game team totals available for today: {todayDate}')
         return
     
+    listOfGameIDs = []
+    for game in gameEvents:
+        if game.get('status') == 'NOT_STARTED':
+            listOfGameIDs.append(int(game.get('id')))
+
     # Iterate through all upcoming games with DK IDs
-    for odds_id in listOfGameIDs:    
+    for odds_id in listOfGameIDs:
         awayTTline, awayTTover, awayTTunder = None, None, None
         homeTTline, homeTTover, homeTTunder = None, None, None
-        
+
         gameSelectionIDs = []
 
         # Find the corresponding (DK market) [2] 'id' for odd_id
         for teamTotalMarket in gameMarkets:
             if odds_id == int(teamTotalMarket.get('eventId')):
                 gameSelectionIDs.append(int(teamTotalMarket.get('id').split('_')[1]))
-                
+
         # Iterate through all (DK market) ids in DK game selections
-        for dkGameSelection in gameSelections: 
+        for dkGameSelection in gameSelections:
             if int(dkGameSelection.get('marketId').split('_')[1]) in gameSelectionIDs:
                 # ==> AWAY
                 if dkGameSelection.get('participants')[0].get('venueRole') == 'Away':
                     # -> AWAY OVER
-                    if dkGameSelection.get('outcomeType') == 'Over': 
+                    if dkGameSelection.get('outcomeType') == 'Over':
                         awayTTline = round(float(dkGameSelection.get('points')),1)
                         awayTTover = convertDecimaltoAmericanOdds(dkGameSelection.get('trueOdds'))
                     # -> AWAY UNDER
@@ -1781,14 +1772,14 @@ def getFullGameTeamTotals():
                     # -> HOME UNDER
                     elif dkGameSelection.get('outcomeType') == 'Under':
                         homeTTunder = round(float(dkGameSelection.get('points')),1)
-                    
-                else: 
+
+                else:
                     print('Oh shit. Something went wrong for FULL GAME TEAM TOTALS')
-                        
+
         gameTuple = ((odds_id, awayTTline, awayTTover, awayTTunder, homeTTline, homeTTover, homeTTunder),)
         oddsTuple += gameTuple
         numGames += 1
-        
+
     try:
         update_tuples = [
             (
@@ -1815,25 +1806,19 @@ def getFullGameTeamTotals():
             cur.close()
             conn.close()
             print(f'[getFullGameTeamTotals]: Updated {numGames} full game team total lines/odds in the odds table')
-    
 
 
 def updateLiveGameScores():
-    """
-    Fetches live game scores from the MLB API and updates the 'games' with corresponding data.
-
-    Parameters: None
-
-    Returns: None
-    """
-    url = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1'
+    url = 'https://statsapi.mlb.com/api/v1/schedule/games/?sportId=1?format=json'
 
     response = rq.request('GET', url).json()
     gamesData = response.get('dates')
     liveGamesCounter, liveGameList = 0, []
+    
     if len(gamesData) == 0:
         print('There are no live games right now!')
         return
+    
     for thing in gamesData:
         gameID, awayRuns, homeRuns = 0, 0, 0
         daGames = thing.get('games')
@@ -1847,9 +1832,8 @@ def updateLiveGameScores():
                 gameID = int(i.get('gamePk'))
                 liveGameList.append((awayRuns, homeRuns, gameStatus, gameID))
 
-    # Connect to PostgreSQL database
+    # Connect to PostgreSQL database and initialize cursor
     conn = psycopg2.connect(**db_config)  # type: ignore
-    # CREATE A CURSOR
     cur = conn.cursor()
 
     liveScoreUpdate = """
@@ -1875,24 +1859,30 @@ def updateLiveGameScores():
             print(f'[updateLiveGameScores] Updated {liveGamesCounter} game live scores.')
 
 
-def main():
-    rightNow = dt.today().now()
-    yesterdayDate = rightNow - timedelta(days=1)
-    rnYR, rnM, rnD = str(rightNow.year), str(rightNow.month).zfill(2), str(rightNow.day).zfill(2)
-    yestYR, yestM, yestD = str(yesterdayDate.year), str(yesterdayDate.month).zfill(2), str(yesterdayDate.day).zfill(2)
-    rnDateString, yestDateString = f'{rnYR}-{rnM}-{rnD}', f'{yestYR}-{yestM}-{yestD}'
 
-    listGameLinks = getPastGamesData(yestDateString, rnDateString)
-    getGameBoxScore(listGameLinks)
-    
+def main():
+    rightNow = dt.today()
+    todayDate = rightNow.strftime('%Y-%m-%d')
+    yesterdayDate = (rightNow - timedelta(days=1)).strftime('%Y-%m-%d')
+    tomorrowDate = (rightNow + timedelta(days=1)).strftime('%Y-%m-%d')
+
+    # timezone = pytz.timezone('America/Denver')
+    # aware1 = timezone.localize(rightNow)
+    # print('Time behind UTC by:', -aware1.utcoffset())
+
+    # listGameLinks = getPastGamesData('2025-05-06', '2025-05-06')
+
+
+    # listGameLinks = getPastGamesData(yesterdayDate, todayDate)
+    # listGameLinks = getPastGamesData(todayDate, tomorrowDate)
+    listGameLinks = getPastGamesData(yesterdayDate, tomorrowDate)
+    # getGameBoxScore(listGameLinks)
+
     prepareFutureOdds()
     getFullGameOdds()
     getF5GameOdds()
     getFullGameTeamTotals()
-    return
 
-    
-    
 if __name__ == '__main__':
     main()
 else:

@@ -8,5 +8,8 @@
   "workbench.colorTheme": "Noctis Hibernus",
   "[jsonc]": {
     "editor.defaultFormatter": "esbenp.prettier-vscode"
+  },
+  "[python]": {
+    "editor.fontFamily": "'MonaspaceArgonVar-Light', monospace"
   }
 }
